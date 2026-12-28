@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Storyteller</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#12171c;color:#e8e5dc;--muted:#a5afa9;--line:#303a38;--gold:#d5b982;--panel:#1a2226}*{box-sizing:border-box}body{margin:0}button,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.5}button:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:4px}main{max-width:1180px;margin:auto;padding:28px 24px 40px}header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding-bottom:22px}.eyebrow{color:var(--gold);letter-spacing:.16em;font-size:11px;font-weight:650}h1{font-family:Georgia,serif;font-size:34px;font-weight:normal;margin:8px 0}h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;margin:0 0 16px;color:var(--gold)}.mode{font-size:12px;color:var(--muted)}.header-actions{display:flex;flex-direction:column;align-items:flex-end;gap:10px}.secondary{padding:9px 14px;border:1px solid #657267;border-radius:7px;background:transparent;color:#dddacf}#save-status{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}#save-status::before{content:"";width:6px;height:6px;border-radius:50%;background:#8bb69d}#save-status[data-kind="busy"]::before{background:var(--gold)}#save-status[data-kind="error"]::before{background:#e99383}.hud{display:grid;grid-template-columns:1.35fr .75fr 1.25fr .55fr;border:1px solid var(--line);background:var(--panel);border-radius:10px;margin-bottom:30px}.stat{padding:17px 21px;min-width:0}.stat+.stat{border-left:1px solid var(--line)}.stat-label{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}.stat-value{font-size:21px;color:#f0eadc;font-variant-numeric:tabular-nums}.unit,#health-condition{font-size:12px;color:var(--muted)}.health-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}progress{display:block;appearance:none;-webkit-appearance:none;width:100%;height:5px;border:none;border-radius:10px;background:#35413d;overflow:hidden;margin-top:10px;accent-color:#8cb69a}progress::-webkit-progress-bar{background:#35413d}progress::-webkit-progress-value{background:#8cb69a}progress::-moz-progress-bar{background:#8cb69a}progress[data-level="low"]{accent-color:#dfa180}progress[data-level="low"]::-webkit-progress-value{background:#dfa180}progress[data-level="low"]::-moz-progress-bar{background:#dfa180}.layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:32px;align-items:start}.story-column{min-width:0}#story{min-height:35vh}.passage{margin:0 0 30px;scroll-margin-top:20px}.passage-label{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.1em;margin-bottom:11px}.passage-text{white-space:pre-wrap;font:18px/1.85 Georgia,serif;margin:0}.player-action{border-left:2px solid #657c6b;padding:5px 0 5px 16px}.player-action .passage-text{font:14px/1.7 system-ui,sans-serif;color:#c2d2c4}aside{position:sticky;top:20px;min-width:0;display:grid;gap:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:19px}#inventory{list-style:none;margin:0;padding:0}#inventory li{padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}#inventory li:last-child{border:0;padding-bottom:0}#inventory li::before{content:"·";color:var(--gold);margin-right:10px}.panel-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.panel-heading h2{margin-bottom:12px}#log-count{font-size:10px;color:var(--muted);white-space:nowrap}#change-log{list-style:none;padding:0;margin:0;max-height:355px;overflow-y:auto;scrollbar-width:thin}.log-entry{padding:14px 0;border-bottom:1px solid var(--line)}.log-entry:last-child{border:0;padding-bottom:0}.log-entry a{color:var(--gold);font-size:11px;text-transform:uppercase;letter-spacing:.06em;text-decoration:none}.log-action{color:var(--muted);font-size:11px;margin:6px 0 8px;line-height:1.5;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.log-effects{list-style:none;margin:0;padding:0}.log-effects li{font-size:12px;line-height:1.7;overflow-wrap:anywhere}.gain{color:#a2c8ad}.loss{color:#e7ab96}.empty{color:var(--muted);font-size:12px;line-height:1.7;margin:0}details{color:var(--muted);font-size:12px}summary{cursor:pointer}details h2{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.65 ui-monospace,monospace}form{background:#12171c;padding-top:15px;border-top:1px solid var(--line)}label[for="action"]{display:block;color:var(--gold);text-transform:uppercase;letter-spacing:.12em;font-size:10px;margin-bottom:12px}.composer-row{display:flex;align-items:stretch;gap:10px}textarea{resize:vertical;min-height:86px;width:100%;min-width:0;border:1px solid #4a5953;background:#1a2226;border-radius:7px;padding:13px;color:#f2eee5;font-size:14px;line-height:1.6}#send{background:var(--gold);color:#181f20;border:0;border-radius:7px;padding:0 22px;font-weight:650;font-size:13px}.suggestions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.suggestions button{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:20px;padding:5px 11px;font-size:11px}#error{color:#f1ad99;white-space:pre-wrap;font-size:13px;line-height:1.7;margin-bottom:12px}#error:empty{display:none}#status{color:var(--muted);font-size:12px;min-height:20px;margin:12px 0 0}footer{color:#85928b;font-size:11px;margin-top:30px;line-height:1.7}@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr) 245px;gap:22px}.stat{padding:15px}}@media(max-width:680px){main{padding:22px 16px}h1{font-size:27px}header{gap:12px}.hud{grid-template-columns:1fr 1fr;margin-bottom:24px}.stat:nth-child(3){border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.layout{grid-template-columns:1fr}aside{position:static;grid-template-columns:1fr 1fr}.debug{grid-column:1 / -1}.passage-text{font-size:17px}#send{padding:0 17px}}@media(max-width:400px){aside{grid-template-columns:1fr}.header-actions{gap:8px}.secondary{font-size:12px}.panel{padding:16px}}
+.input-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.input-heading label[for="action"]{margin:0}select{max-width:190px;border:1px solid var(--line);border-radius:6px;padding:7px;background:var(--panel);color:#dddacf;font-size:12px}.inspection{margin-top:14px;padding:15px;border:1px solid #657c6b;border-radius:7px;background:var(--panel)}.inspection[hidden]{display:none}.inspection h2{margin-bottom:9px}.inspection p{white-space:pre-wrap;font-size:13px;line-height:1.7;margin:0}.export-note{color:var(--muted);font-size:10px;line-height:1.6;margin:9px 0 0}#export-report{width:100%;margin-top:16px;font-size:12px}
+.mechanics-actions{margin:12px 0}.mechanics-actions .suggestions{margin-bottom:10px}.backend-note{font-size:12px;line-height:1.7;color:#c6cdbd;border-left:2px solid var(--gold);padding-left:12px;margin-top:12px}.backend-note[hidden]{display:none}
+.pending-card{border:1px solid var(--gold);border-radius:8px;padding:18px;margin:18px 0;background:var(--panel)}.pending-card[hidden]{display:none}.pending-card p,.pending-card li{font-size:13px;line-height:1.7}.pending-card ul{padding-left:20px}.pending-buttons{display:flex;flex-wrap:wrap;gap:8px}.primary-small{border:0;border-radius:6px;background:var(--gold);color:#182022;padding:10px 14px;font-size:12px;font-weight:650}.backlog-panel{margin-top:28px}.backlog-intro{font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 16px}.process-entry{border-top:1px solid var(--line);padding:14px 0}.process-entry>summary{color:#e8e5dc;line-height:1.6;font-size:13px}.process-stage{margin:14px 0 0 12px;padding-left:14px;border-left:2px solid #51675b}.process-stage h3{font-size:12px;color:var(--gold);margin:0 0 7px}.process-stage p,.process-stage li{font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}.process-stage ul{padding-left:18px}.process-stage[data-status="error"]{border-color:#e99383}.process-data{margin-top:8px}.process-data summary{font-size:11px}#process-backlog{max-height:650px;overflow:auto}#export-backlog{font-size:11px}
+.header-actions{flex-wrap:wrap}#devoted{color:var(--gold)}#shortcuts:empty{display:none}#shortcuts button{border-color:var(--gold);color:var(--gold)}
+</style>
+</head>
+<body><main>
+<header><div><div class="eyebrow">AI STORYTELLER</div><h1 id="title">The Cell</h1><div id="mode" class="mode">Loading adventure…</div></div><div class="header-actions"><button id="new" class="secondary" type="button">New game</button><button id="devoted" class="secondary" title="Start a separate test save devoted to Vesper" type="button">Devoted test</button><button id="resume" type="button" class="secondary" hidden>Return to previous save</button><span id="save-status" data-kind="busy" role="status">Loading…</span></div></header>
+<section class="hud" aria-label="Character status">
+<div class="stat"><span class="stat-label">Health</span><div class="health-heading"><span id="health-value" class="stat-value">—</span><span id="health-condition"></span></div><progress id="health-bar" max="100" value="0" aria-label="Health"></progress></div>
+<div class="stat"><span class="stat-label">Purse</span><span id="silver-value" class="stat-value">—</span> <span class="unit">silver</span></div>
+<div class="stat"><span class="stat-label">Location</span><span id="location-value" class="stat-value">—</span></div>
+<div class="stat"><span class="stat-label">Turn</span><span id="turn-value" class="stat-value">—</span></div>
+</section>
+<div class="layout"><section class="story-column" aria-label="Adventure"><div id="story" aria-live="polite"></div><div id="error" role="alert"></div><section id="pending-panel" class="pending-card" hidden aria-label="Clarify intended action"><h2 id="pending-title">Confirm your intended actions</h2><p id="pending-question"></p><ul id="pending-requests"></ul><p id="pending-effects"></p><div class="pending-buttons"><button id="confirm-pending" type="button" class="primary-small">Make these attempts</button><button id="revise-pending" type="button" class="secondary">Revise input</button><button id="cancel-pending" type="button" class="secondary">Cancel</button></div></section>
+<form id="turn"><div class="input-heading"><label for="action">Your next move</label><select id="intent" aria-label="Input mode"><option value="story">Story action</option><option value="inspect">Ask about stats · no turn</option></select></div><div class="composer-row"><textarea id="action" placeholder="Speak, act, or take a moment to observe…" maxlength="2000" required></textarea><button id="send">Act</button></div><div id="shortcuts" class="suggestions"></div><div id="cell-actions"><div class="suggestions"><button type="button" data-action="Look around">Look around</button><button type="button" data-action="I listen in the dark.">Listen</button><button type="button" data-action="I feel along the wall.">Feel the wall</button><button type="button" data-action="Wait">Wait</button></div></div>
+<details id="zone-hints" style="margin-top:12px"><summary>Known surroundings</summary><ul id="zone-actions"></ul></details>
+<div id="inn-actions" hidden><div class="suggestions"><button type="button" data-action="Ask the messenger why I was chosen">Ask the messenger</button><button type="button" data-action="/buy meal">Buy a meal</button><button type="button" data-action="Wait">Wait</button></div><details class="mechanics-actions"><summary>Supported actions · backend rules</summary><div class="suggestions"><button type="button" data-action="/buy meal">Meal · 2 silver</button><button type="button" data-action="/buy beer 2">Two beers · 2 silver</button><button type="button" data-action="/give longsword senna">Give sword to Senna</button><button type="button" data-action="/return longsword senna">Ask for sword back</button><button type="button" data-action="/take letter">Take letter</button><button type="button" data-action="/accept challenge">Accept challenge</button><button type="button" data-action="/injury stub_toe">Stub toe · −1 HP</button><button type="button" data-action="/injury paper_cut">Paper cut · −1 HP</button><button type="button" data-action="/injury hot_kettle">Hot kettle · −5 HP</button><button type="button" data-action="/heal leaf">Elara's leaf · +2 HP, single-use</button><button type="button" data-action="/rest">Rest · up to +5 HP</button></div><p class="export-note">Buttons fill the action box. Press Act to submit. Freeform text without a recognized action changes no backend values.</p></details></div><p id="mechanics-feedback" class="backend-note" hidden></p><p id="status" role="status"></p><section id="inspection" class="inspection" hidden aria-label="Stats answer"><h2>Stats answer · no turn used</h2><p id="inspection-text"></p></section></form></section>
+<aside><section class="panel" aria-label="Inventory"><h2>Inventory</h2><ul id="inventory"><li>Loading…</li></ul></section>
+<section class="panel" aria-label="Change log"><div class="panel-heading"><h2>Change log</h2><span id="log-count"></span></div><p id="log-empty" class="empty">Changes to health, silver, items and story progress will appear here, labelled by turn.</p><ol id="change-log"></ol><button id="export-report" class="secondary" type="button">Export debug report</button><p class="export-note">Downloads this session’s story, model replies and saved changes as JSON. API keys are redacted.</p></section>
+<details class="panel debug"><summary>Inspect saved state</summary><p id="app-version"></p><h2>Current state</h2><pre id="state"></pre><h2>Last saved changes</h2><pre id="changes"></pre><h2>Continuity memory</h2><pre id="memory"></pre></details></aside></div>
+<section class="panel backlog-panel" aria-label="Process backlog"><div class="panel-heading"><h2>Process backlog</h2><button id="export-backlog" type="button" class="secondary">Download readable log</button></div><p class="backlog-intro">Inputs, reported interpretations, filled requests, and backend decisions for every attempt. These are observable stage summaries; the detailed JSON report also contains the model calls.</p><div id="process-backlog"></div></section><footer>Progress and the change log save after each completed turn.</footer>
+</main><script>
+let world, game, pending = false, submission = null;
+const el = id => document.getElementById(id);
+const humanize = text => text.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+const signed = number => number > 0 ? `+${number}` : `−${Math.abs(number)}`;
+async function api(path, options = {}) {
+  const response = await fetch(path, {headers: {'Content-Type': 'application/json'}, ...options});
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+  return data;
+}
+function saveStatus(text, kind) { el('save-status').textContent = text; el('save-status').dataset.kind = kind; }
+function busy(value) {
+  pending = value;
+  document.querySelectorAll('button, #action, #intent').forEach(control => { control.disabled = value; });
+  el('turn').setAttribute('aria-busy', String(value));
+  if (value) saveStatus('Working…', 'busy');
+}
+function effectsFor(changes) {
+  const effects = [];
+  for (const [field, unit] of [['health', 'health'], ['silver', 'silver']]) {
+    if (changes[field]) {
+      const {before, after} = changes[field];
+      effects.push({text: `${signed(after - before)} ${unit} · ${before} → ${after}`, kind: after > before ? 'gain' : 'loss'});
+    }
+  }
+  for (const item of changes.added_items || []) effects.push({text: `${game.item_names?.[item] || world.items[item] || humanize(item)} added`, kind: 'gain'});
+  for (const item of changes.removed_items || []) effects.push({text: `${game.item_names?.[item] || world.items[item] || humanize(item)} removed`, kind: 'loss'});
+  if (changes.location) effects.push({text: `Location: ${world.locations[changes.location.after]?.name || changes.location.after}`, kind: ''});
+  for (const {after} of Object.values(changes.objects || {})) {
+    effects.push({text: `${after.name} · ${humanize(after.condition)}`, kind: after.condition === 'broken' ? 'loss' : ''});
+  }
+  for (const [flag, value] of Object.entries(changes.flags || {})) effects.push({text: `${humanize(flag)}: ${value.after ? 'Yes' : 'No'}`, kind: ''});
+  for (const [item, value] of Object.entries(changes.item_owners || {})) effects.push({text: `${game.item_names?.[item] || world.items[item] || humanize(item)}: ${humanize(value.before || 'unknown')} → ${humanize(value.after)}`, kind: ''});
+  return effects;
+}
+function showLog() {
+  el('change-log').replaceChildren();
+  const records = (game.change_log || []).filter(record => Object.keys(record.changes).length > 0 || (record.outcomes || []).some(o => o.status === 'blocked'));
+  el('log-empty').hidden = records.length > 0;
+  el('log-count').textContent = records.length ? `${records.length} ${records.length === 1 ? 'entry' : 'entries'}` : '';
+  for (const record of [...records].reverse()) {
+    const entry = document.createElement('li'); entry.className = 'log-entry'; entry.dataset.turn = record.revision;
+    const link = document.createElement('a'); link.href = `#turn-${record.revision}`; link.textContent = `Turn ${record.revision}`;
+    const action = document.createElement('p'); action.className = 'log-action'; action.textContent = record.action; action.title = record.action;
+    const effects = document.createElement('ul'); effects.className = 'log-effects';
+    for (const effect of effectsFor(record.changes)) { const line = document.createElement('li'); line.textContent = effect.text; line.className = effect.kind; effects.append(line); }
+    for (const outcome of record.outcomes || []) { if (outcome.status === 'blocked' && !outcome.evidence) { const line = document.createElement('li'); line.textContent = outcome.message; line.className = 'loss'; effects.append(line); } }
+    entry.append(link, action, effects); el('change-log').append(entry);
+  }
+}
+function showPending() {
+  const proposal = game.pending_action;
+  el('pending-panel').hidden = !proposal;
+  if (!proposal) return;
+  el('pending-title').textContent = proposal.status === 'needs_clarification' ? 'Please clarify your intended action' : proposal.status === 'processing' ? 'Confirmed action is processing' : 'Confirm your intended actions';
+  el('pending-question').textContent = proposal.question || 'No effects have been applied. Are these the actions you want to attempt?';
+  el('pending-requests').replaceChildren();
+  for (const label of proposal.request_labels || []) { const line = document.createElement('li'); line.textContent = label; el('pending-requests').append(line); }
+  const preview = effectsFor(proposal.preview_changes || {}).map(effect => effect.text).join('; ');
+  el('pending-effects').textContent = preview ? `Preview only, if confirmed and valid: ${preview}. Nothing has been saved yet.` : 'No game values have changed. Revise the input if the proposed request is incomplete.';
+  el('confirm-pending').hidden = proposal.status !== 'awaiting_confirmation';
+}
+function renderRequestTree(nodes) {
+  const group = document.createElement('div');
+  group.style.cssText = 'margin:6px 0 6px 8px;padding-left:12px;border-left:1px solid var(--line)';
+  for (const node of nodes) {
+    const branch = document.createElement(node.children.length ? 'details' : 'div');
+    const label = document.createElement(node.children.length ? 'summary' : 'div');
+    label.textContent = `${node.id}. ${humanize(node.request.type)} · ${node.message || node.status}`;
+    for (const [key, value] of Object.entries(node.outputs || {})) label.textContent += ` · ${humanize(key)} ${value}`;
+    for (const [key, entry] of Object.entries(node.inherited || {})) label.textContent += ` · ${humanize(key)} ${entry.value} from #${entry.source}`;
+    if (node.status === 'blocked') label.className = 'loss';
+    branch.append(label);
+    if (node.children.length) {
+      branch.open = true;
+      branch.append(renderRequestTree(node.children));
+    }
+    group.append(branch);
+  }
+  return group;
+}
+function showBacklog() {
+  el('process-backlog').replaceChildren();
+  const labels = {committed:'Saved',awaiting_confirmation:'Awaiting your confirmation',needs_clarification:'Needs clarification',cancelled:'Cancelled',superseded:'Replaced by revised input',confirmed:'Proposal approved',inspection_complete:'Read-only stats answer',model_error:'Model error',validation_error:'Request rejected',conflict:'State changed',stale:'Stale proposal',pending:'Processing'};
+  const entries = [...(game.backlog || [])].reverse();
+  if (!entries.length) { const empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = 'Submit an action to see its interpretation and backend results here.'; el('process-backlog').append(empty); }
+  entries.forEach((entry, index) => {
+    const box = document.createElement('details'); box.className = 'process-entry'; box.dataset.attempt = entry.id; box.open = index === 0;
+    const heading = document.createElement('summary'); heading.textContent = `${entry.turn ? `For turn ${entry.turn}` : 'Stats question'} · ${labels[entry.status] || entry.status} · ${entry.action}`;
+    box.append(heading);
+    for (const step of entry.stages) {
+      const section = document.createElement('section'); section.className = 'process-stage'; section.dataset.status = step.status || 'complete';
+      const title = document.createElement('h3'); title.textContent = step.title;
+      const summary = document.createElement('p'); summary.textContent = step.summary;
+      section.append(title, summary);
+      if (step.tree) section.append(renderRequestTree(step.tree));
+      if (step.items?.length) { const items = document.createElement('ul'); for (const text of step.items) { const item = document.createElement('li'); item.textContent = text; items.append(item); } section.append(items); }
+      if (step.data !== undefined) { const details = document.createElement('details'); details.className = 'process-data'; const label = document.createElement('summary'); label.textContent = 'View structured data'; const data = document.createElement('pre'); data.textContent = JSON.stringify(step.data, null, 2); details.append(label, data); section.append(details); }
+      box.append(section);
+    }
+    el('process-backlog').append(box);
+  });
+}
+function show() {
+  el('story').replaceChildren(); let turn = 0;
+  for (const message of game.messages) {
+    const user = message.role === 'user'; if (user) turn += 1;
+    const passage = document.createElement('article'); passage.className = 'passage' + (user ? ' player-action' : '');
+    if (!user) passage.id = `turn-${turn}`;
+    const label = document.createElement('div'); label.className = 'passage-label'; label.textContent = turn === 0 ? 'Opening scene' : `${user ? 'You' : 'Story'} · Turn ${turn}`;
+    const text = document.createElement('p'); text.className = 'passage-text'; text.textContent = message.content;
+    passage.append(label, text); el('story').append(passage);
+  }
+  const {health, max_health: maximum} = game.state;
+  el('health-value').textContent = `${health} / ${maximum}`;
+  el('health-bar').max = maximum; el('health-bar').value = health;
+  el('health-bar').dataset.level = health / maximum <= .4 ? 'low' : 'normal';
+  el('health-condition').textContent = health === 0 ? 'Down' : health / maximum <= .4 ? 'Critical' : health / maximum < .75 ? 'Hurt' : 'Steady';
+  el('silver-value').textContent = game.state.silver;
+  el('location-value').textContent = world.locations[game.state.location]?.name || game.state.location;
+  el('turn-value').textContent = game.revision;
+  el('inventory').replaceChildren();
+  for (const item of game.state.inventory) { const line = document.createElement('li'); line.textContent = game.item_names?.[item] || world.items[item] || humanize(item); el('inventory').append(line); }
+  if (!game.state.inventory.length) { const line = document.createElement('li'); line.textContent = 'Empty'; el('inventory').append(line); }
+  el('state').textContent = JSON.stringify(game.state, null, 2);
+  el('changes').textContent = game.last_changes ? JSON.stringify(game.last_changes, null, 2) : 'No changes recorded yet.';
+  el('memory').textContent = game.summary || 'No turns yet.';
+  const outcomes = game.last_changes?.outcomes || [];
+  el('mechanics-feedback').hidden = outcomes.length === 0 || outcomes.some(o => ['narrative_only','sensory'].includes(o.status) || (o.status === 'blocked' && o.evidence)) || Boolean(game.inspection_reply);
+  el('mechanics-feedback').textContent = outcomes.map(o => o.message).join(' ');
+  el('app-version').textContent = `App ${game.app_version || 'unknown'}`;
+  el('inspection').hidden = !game.inspection_reply;
+  el('inspection-text').textContent = game.inspection_reply || '';
+  const location = world.locations[game.state.location];
+  el('title').textContent = location.title;
+  el('mode').textContent = (game.mode === 'demo' ? 'Scripted demo' : 'Live Groq') + ' - ' + location.name;
+  el('inn-actions').hidden = game.state.location !== 'inn';
+  el('resume').hidden = !localStorage.getItem('storyteller-before-test');
+  el('shortcuts').replaceChildren(...(game.shortcuts || []).map(shortcut => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = shortcut.label;
+    button.title = shortcut.action;
+    button.onclick = () => {
+      if (pending) return;
+      el('intent').value = 'story';
+      el('action').value = shortcut.action;
+      el('turn').requestSubmit();
+    };
+    return button;
+  }));
+  el('cell-actions').hidden = game.state.location !== 'cell';
+  el('zone-hints').hidden = !game.surroundings?.length;
+  el('zone-actions').replaceChildren(...(game.surroundings || []).map(text => {
+    const fact = document.createElement('li');
+    fact.textContent = text;
+    return fact;
+  }));
+  showLog(); showPending(); showBacklog(); saveStatus(game.pending_action ? 'Awaiting decision' : 'Saved', game.pending_action ? 'busy' : 'saved');
+  el('status').textContent = game.inspection_reply ? 'Stats inspected. No turn used and no values changed.' : game.pending_action ? 'Interpretation saved for review. No game effects or story turn applied.' : game.revision ? `Turn ${game.revision} saved.` : 'Your adventure is ready.';
+}
+async function newGame(test = false) {
+  submission = null;
+  if (!world) world = await api('/api/world');
+  const previous = game?.id;
+  game = await api(test ? '/api/games?start=devoted' : '/api/games', {method: 'POST'});
+  if (test && previous && !localStorage.getItem('storyteller-before-test')) {
+    localStorage.setItem('storyteller-before-test', previous);
+  }
+  el('action').value = '';
+  localStorage.setItem('storyteller-game', game.id);
+  el('title').textContent = world.title; show();
+}
+el('resume').onclick = async () => {
+  const id = localStorage.getItem('storyteller-before-test');
+  if (pending || !id) return;
+  busy(true); el('error').textContent = '';
+  try {
+    game = await api('/api/games/' + encodeURIComponent(id));
+    submission = null;
+    el('action').value = '';
+    localStorage.setItem('storyteller-game', game.id);
+    localStorage.removeItem('storyteller-before-test');
+    show();
+  } catch (error) { el('error').textContent = error.message; }
+  finally { busy(false); }
+};
+el('devoted').onclick = el('new').onclick = async event => {
+  if (pending) return;
+  busy(true); el('error').textContent = '';
+  try { await newGame(event.currentTarget.id === "devoted"); } catch (error) { el('error').textContent = error.message; saveStatus('Could not load', 'error'); } finally { busy(false); }
+};
+document.querySelectorAll('[data-action]').forEach(button => { button.onclick = () => { if (!pending) { el('action').value = button.dataset.action; el('action').focus(); } }; });
+el('export-report').onclick = async () => {
+  if (pending || !game) return;
+  busy(true); el('error').textContent = '';
+  try {
+    const response = await fetch(`/api/games/${game.id}/debug-report`);
+    if (!response.ok) throw new Error('Could not export the report. Try again after reloading.');
+    const report = await response.blob();
+    const url = URL.createObjectURL(report);
+    const link = document.createElement('a');
+    link.href = url; link.download = `storyteller-debug-${game.id.slice(0, 8)}-turn-${game.revision}.json`;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveStatus('Saved', 'saved'); el('status').textContent = 'Debug report downloaded. Attach the JSON file when reporting a problem.';
+  } catch (error) { el('error').textContent = error.message; saveStatus('Export failed', 'error'); }
+  finally { busy(false); }
+};
+async function pendingDecision(decision, revise = false) {
+  if (pending || !game?.pending_action) return;
+  const proposal = game.pending_action;
+  busy(true); el('error').textContent = '';
+  try {
+    game = await api(`/api/games/${game.id}/pending/${proposal.id}`, {method:'POST', body:JSON.stringify({decision})});
+    submission = null; show();
+    el('action').value = revise ? proposal.source_input : '';
+    if (revise) { el('status').textContent = 'Edit your original action and submit again. Nothing from the cancelled proposal was applied.'; el('action').focus(); }
+  } catch (error) {
+    try { game = await api(`/api/games/${game.id}`); show(); } catch {}
+    el('error').textContent = error.message; saveStatus('Not saved', 'error');
+  } finally { busy(false); }
+}
+el('confirm-pending').onclick = () => pendingDecision('confirm');
+el('cancel-pending').onclick = () => pendingDecision('cancel');
+el('revise-pending').onclick = () => pendingDecision('cancel', true);
+el('export-backlog').onclick = async () => {
+  if (pending || !game) return;
+  busy(true);
+  try {
+    const response = await fetch(`/api/games/${game.id}/backlog.txt`);
+    if (!response.ok) throw new Error('Could not export the readable log.');
+    const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a');
+    link.href = url; link.download = `storyteller-process-${game.id.slice(0,8)}.txt`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    el('status').textContent = 'Readable process log downloaded.';
+  } catch (error) { el('error').textContent = error.message; }
+  finally { busy(false); saveStatus(game.pending_action ? 'Awaiting decision' : 'Saved', game.pending_action ? 'busy' : 'saved'); }
+};
+el('turn').onsubmit = async event => {
+  event.preventDefault(); const action = el('action').value.trim();
+  if (pending || !action || !game) return;
+  const intent = el('intent').value || 'story';
+  const signature = JSON.stringify({game: game.id, revision: game.revision, action, intent});
+  if (!submission || submission.signature !== signature) submission = {signature, id: crypto.randomUUID()};
+  busy(true); el('error').textContent = ''; el('status').textContent = intent === 'inspect' ? 'Reading saved stats…' : 'Applying backend rules, then writing the scene…';
+  try {
+    game = await api(`/api/games/${game.id}/turn`, {method: 'POST', body: JSON.stringify({action, revision: game.revision, intent, request_id: submission.id})});
+    if (!game.pending_action || game.inspection_reply) { submission = null; el('action').value = ''; }
+    show(); (game.pending_action ? el('pending-panel') : el('turn')).scrollIntoView({behavior: 'smooth', block: 'end'});
+  } catch (error) { try { game = await api(`/api/games/${game.id}`); show(); } catch {} el('error').textContent = error.message; el('status').textContent = 'The request failed. The process backlog shows any captured stage results. No automatic retry was made.'; saveStatus('Turn not saved', 'error'); }
+  finally { busy(false); el('action').focus(); }
+};
+(async () => {
+  busy(true);
+  try {
+    world = await api('/api/world'); el('title').textContent = world.title;
+    const id = localStorage.getItem('storyteller-game');
+    if (id) { game = await api(`/api/games/${encodeURIComponent(id)}`); show(); } else await newGame();
+  } catch (error) { el('error').textContent = error.message + ' Use New game if the old save no longer exists.'; saveStatus('Could not load', 'error'); }
+  finally { busy(false); }
+})();
+</script></body></html>

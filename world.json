@@ -1,0 +1,759 @@
+{
+  "title": "Seven Locks",
+  "contact_sounds": {
+    "cell": {
+      "bars": "The bars ring out. The clang echoes off the stone walls.",
+      "remaining bars": "The remaining bars ring out. The clang echoes off the stone walls.",
+      "door": "A hollow knock echoes from the iron door.",
+      "wall": "A dull knock travels through the stone."
+    }
+  },
+  "locations": {
+    "corridor": {
+      "name": "Seven Locks",
+      "allow_loose_props": false,
+      "description": "A lamp gutters over the numbered cells. Steps climb to the watchroom. Downhill, black water slaps against the river gate.",
+      "exits": [
+        "cell",
+        "watchroom",
+        "sluice"
+      ]
+    },
+    "watchroom": {
+      "name": "Watchroom",
+      "allow_loose_props": false,
+      "description": "An overturned chair blocks the hearth. On the duty board, six hooks stand empty. The night ledger lies open under a spill of wax. The stairs lead back to the corridor.",
+      "exits": [
+        "corridor"
+      ]
+    },
+    "sluice": {
+      "name": "River Gate",
+      "allow_loose_props": false,
+      "description": "A chain runs from a handwheel to the river grille. Its ratchet has lost a tooth. A release rope hangs a full arm span beyond the wheel. The corridor climbs back uphill. The chain rattles through an arch marked CHAIN ROOM.",
+      "exits": [
+        "corridor",
+        "quay",
+        "chain_room"
+      ]
+    },
+    "quay": {
+      "name": "Salt Quay",
+      "allow_loose_props": false,
+      "description": "Cold rain freckles the harbour. The watch bell sounds behind you. Ahead, fishing boats put out into the grey morning. You have escaped Seven Locks. The river gate is still open behind you.",
+      "exits": [
+        "sluice"
+      ]
+    },
+    "cell": {
+      "name": "Dark Cell",
+      "allow_loose_props": false,
+      "run_up_paces": 4,
+      "hard_surfaces": {
+        "floor": "stone",
+        "wall": "stone",
+        "door": "iron"
+      },
+      "description": "A pitch-dark stone cell. Moisture beads on the walls. The air smells of mildew. A shut iron door sits flush with the stone. There is no light, furniture or other occupant.",
+      "exits": [
+        "corridor"
+      ]
+    },
+    "chain_room": {
+      "name": "Chain Room",
+      "allow_loose_props": false,
+      "hard_surfaces": {
+        "drum": "iron",
+        "floor": "stone"
+      },
+      "exits": [
+        "sluice"
+      ],
+      "description": "The gate chain loops over a drum as tall as a cartwheel. A second catch hangs just clear of the teeth. Behind a thumb-wide hole in its cover, a spring plunger sits beyond finger reach. The arch leads back to the river gate."
+    }
+  },
+  "layout": "The cell is three paces wide and four deep. The door is centred in the north wall. Left and right are relative to a person inside facing the door. The ceiling is beyond reach.",
+  "entity_facts": {
+    "door_lock": {
+      "locked": true,
+      "keyway_side": "corridor"
+    }
+  },
+  "features": {
+    "brass_key": {
+      "location": "watchroom",
+      "pickup_names": [
+        "key",
+        "brass key",
+        "cell key"
+      ],
+      "condition": "A brass key marked VII hangs from the duty board.",
+      "portable": true,
+      "guard": "renn"
+    },
+    "loose_brick": {
+      "discretionary": [
+        "Old fired brick with traces of crumbling mortar along its top edge."
+      ],
+      "attached_to": "wall",
+      "discovery": {
+        "reference": "\\bbricks?\\b",
+        "wall": "west",
+        "requires": [
+          "feel|touch|probe|search|inspect|examine|tap|trace|run my hands",
+          "back left|rear left|southwest|south-west|mortar|brick|perimeter|every wall|all (the )?walls|base of the (west|left) wall"
+        ]
+      },
+      "reactions": {
+        "apply_force.pull": {
+          "noise": {
+            "requires_detachment": true,
+            "description": "Grit rattles down the stonework."
+          }
+        },
+        "pickup": {
+          "noise": {
+            "description": "The brick scrapes softly against the floor as it lifts."
+          }
+        }
+      },
+      "pickup_names": [
+        "brick",
+        "loose brick"
+      ],
+      "after_pickup": "Your fingers trace a brick-sized recess with solid stone behind it.",
+      "attachment": {
+        "location": "cell",
+        "material": "brick",
+        "condition": "loose",
+        "methods": [
+          "pull",
+          "push"
+        ],
+        "on_detach": "The brick comes free and rests on the floor by the back left corner. Solid masonry fills the recess.",
+        "resists": "The brick rocks but holds."
+      },
+      "floor": {
+        "condition": "The brick rests on the floor by the back left corner. Solid masonry fills the recess.",
+        "touch": "Your fingers trace a brick-sized recess with solid stone behind it. The loose brick lies at your feet."
+      },
+      "position": "West wall, one handspan from the southwest (back left) corner, second course above the floor.",
+      "condition": "One old fired brick in a stonework repair. The mortar has washed out along its top edge. It rocks slightly under pressure but is still seated.",
+      "touch": "Low in the back left corner, your finger sinks into a gap in the mortar. The brick beneath it shifts under your thumb, then settles with a soft click."
+    },
+    "rusted_bar": {
+      "discretionary": [
+        "Severe corrosion near the lower joint. The iron sheds gritty flakes."
+      ],
+      "integrity": 30,
+      "target_names": [
+        "left bar",
+        "leftmost bar",
+        "first bar",
+        "rusted bar",
+        "rusty bar"
+      ],
+      "alternatives": {
+        "reference": "\\b(?:another|other|remaining|different) (?:iron )?bar\\b",
+        "targets": [
+          "middle_bar",
+          "right_bar"
+        ]
+      },
+      "attached_to": "door",
+      "discovery": {
+        "reference": "\\bbars?\\b|inspection slot",
+        "visibility": "on_inspection",
+        "discretionary": "An examination of the door or its bars by touch reveals the corroded joint.",
+        "requires": [
+          "feel|touch|probe|search|inspect|examine|tap|trace|run my hands",
+          "along the door|\\bbars\\b|\\b(?:rusted|rusty|left|leftmost|first|the) bar\\b|inspection slot|door at chest"
+        ]
+      },
+      "reactions": {
+        "apply_force.charge": {
+          "impact": {
+            "surface": "door",
+            "severity": "minor"
+          },
+          "noise": {
+            "description": "A heavy metallic clang echoes around the cell."
+          }
+        },
+        "apply_force.strike": {
+          "impact": {
+            "surface": "door",
+            "severity": "trivial"
+          },
+          "noise": {
+            "description": "The iron rings sharply."
+          }
+        },
+        "apply_force.pull": {
+          "noise": {
+            "requires_detachment": true,
+            "description": "The falling iron clatters against the stone."
+          }
+        },
+        "pickup": {
+          "noise": {
+            "description": "The iron rasps briefly against the floor."
+          }
+        }
+      },
+      "pickup_names": [
+        "bar",
+        "rusted bar",
+        "rusty bar",
+        "iron bar",
+        "rusted iron bar"
+      ],
+      "after_pickup": "Two bars remain in the slot. Your fingers find the rough stump of the third.",
+      "attachment": {
+        "location": "cell",
+        "material": "iron",
+        "condition": "severely_corroded",
+        "methods": [
+          "pull",
+          "push",
+          "bend",
+          "charge",
+          "strike"
+        ],
+        "on_detach": "The rusted bar breaks free and lands on the floor by the door. Two bars remain. The opening is still too small to crawl through.",
+        "resists": "The corroded joint creaks and flexes, but the bar holds."
+      },
+      "floor": {
+        "condition": "The rusted bar lies on the floor by the door. Two bars remain. The opening is still too small to crawl through.",
+        "touch": "Only two bars remain in the slot. Your fingers find the rough stump of the third."
+      },
+      "position": "Chest-high inspection slot in the iron door, leftmost of three upright bars. No light comes through the slot.",
+      "condition": "Deep corrosion has nearly eaten through the lower joint. The bar is liable to snap under sustained force. The other two are solid. The slot is too small to crawl through.",
+      "touch": "At chest height your fingers find three bars across a narrow opening. The left one sheds gritty flakes of rust. It flexes at the bottom with a faint creak."
+    },
+    "middle_bar": {
+      "attached_to": "door",
+      "surface": "iron",
+      "target_names": [
+        "middle bar",
+        "centre bar",
+        "center bar",
+        "central bar",
+        "second bar"
+      ],
+      "discovery": {
+        "reference": "\\b(middle|centre|center|central|second) bar\\b",
+        "requires": [
+          "feel|touch|probe|search|inspect|examine|tap|trace|run my hands",
+          "along the door|inspection slot|\\bbars\\b|\\b(middle|centre|center|central|second) bar\\b"
+        ]
+      },
+      "condition": "Middle of the three original slot positions. Solid iron, fixed at both ends.",
+      "touch": "The middle bar stays rigid when you rock it."
+    },
+    "right_bar": {
+      "attached_to": "door",
+      "surface": "iron",
+      "target_names": [
+        "right bar",
+        "rightmost bar",
+        "right-hand bar",
+        "third bar"
+      ],
+      "discovery": {
+        "reference": "\\b(right|rightmost|right-hand|third) bar\\b",
+        "requires": [
+          "feel|touch|probe|search|inspect|examine|tap|trace|run my hands",
+          "along the door|inspection slot|\\bbars\\b|\\b(right|rightmost|right-hand|third) bar\\b"
+        ]
+      },
+      "condition": "Rightmost bar of the inspection slot. Solid iron, fixed at both ends.",
+      "touch": "The bar on the right sits tight in its sockets."
+    },
+    "door_lock": {
+      "attached_to": "door",
+      "surface": "iron",
+      "target_names": [
+        "lock",
+        "door lock",
+        "lock plate"
+      ],
+      "discovery": {
+        "reference": "\\b(lock|keyhole|keyway|bolt)\\b",
+        "requires": [
+          "feel|touch|probe|search|inspect|examine|trace|test|try|open",
+          "\\b(lock|keyhole|keyway|bolt)\\b|latch side|(?:open|test|try) (?:the )?(?:cell )?door"
+        ]
+      },
+      "condition": "The bolt is engaged. There is no access to the keyway from the cell.",
+      "touch": "A heavy plate covers the latch side. You feel the bolt seated in the frame, but find no keyhole on this face.",
+      "unlocked": {
+        "condition": "The bolt is withdrawn.",
+        "touch": "The bolt has slipped back into its housing. The door is open."
+      }
+    },
+    "hinge_pin": {
+      "discretionary": [
+        "The end of the pin is worn smooth."
+      ],
+      "attached_to": "door",
+      "target_names": [
+        "lower hinge pin",
+        "hinge pin",
+        "pin"
+      ],
+      "discovery": {
+        "reference": "\\b(hinges?|hinge pin|pin)\\b",
+        "requires": [
+          "feel|touch|probe|search|inspect|examine|trace|test",
+          "\\bhinges?\\b|bottom of the door frame"
+        ]
+      },
+      "pickup_names": [
+        "hinge pin",
+        "lower hinge pin",
+        "pin"
+      ],
+      "attachment": {
+        "location": "cell",
+        "material": "iron",
+        "condition": "partly_withdrawn",
+        "methods": [
+          "pull"
+        ],
+        "on_detach": "The lower hinge pin comes free and falls at the foot of the door. The door stays secured.",
+        "resists": "The pin sticks in the lower hinge."
+      },
+      "reactions": {
+        "apply_force.pull": {
+          "noise": {
+            "requires_detachment": true,
+            "description": "A small piece of iron ticks against the floor."
+          }
+        }
+      },
+      "condition": "A short iron pin protrudes from the lower hinge on the cell side. It can be drawn out by hand.",
+      "touch": "At the bottom hinge, a finger-length pin slides a little when you tug its raised head.",
+      "floor": {
+        "condition": "The lower hinge pin lies at the foot of the door. The door stays secured.",
+        "touch": "The lower hinge has an empty socket. The pin lies at the foot of the door."
+      },
+      "after_pickup": "The lower hinge socket is empty."
+    },
+    "floor_channel": {
+      "discovery": {
+        "reference": "drainage|groove|channel|puddle",
+        "requires": [
+          "feel|touch|search|inspect|follow|trace",
+          "drip|water|east wall|right wall|back right"
+        ]
+      },
+      "position": "East wall, running along its base to the southeast (back right) corner.",
+      "condition": "The recurring drip falls into a shallow drainage groove. Silt has blocked the end, leaving a small puddle.",
+      "touch": "At the foot of the right wall, a groove leads your fingers into a shallow pool of cold water. A drop breaks the surface against your knuckle."
+    },
+    "threshold": {
+      "discovery": {
+        "reference": "threshold|gap under|draught|draft",
+        "requires": [
+          "feel|touch|search|inspect|examine|trace",
+          "under the door|beneath the door|threshold|bottom of the door|base of the door"
+        ]
+      },
+      "position": "Under the door at floor level.",
+      "condition": "A gap narrower than a fingertip admits a weak, irregular draught but no light.",
+      "touch": "A thread of cooler air brushes the back of your hand beneath the iron. The gap is too narrow for even the tip of your finger."
+    }
+  },
+  "rules": [
+    "Respect the darkness and the current exits. Only a resolved move changes rooms. Describe what they can hear, smell and feel in response to their actions.",
+    "The player starts alone with nothing. Do not invent additional objects, people, quests, escape routes or a backstory.",
+    "Reveal details only when the player explores the relevant area with an appropriate sense. Looking in the dark reveals no features. Use relative directions unless the player has established a bearing. Describe tactile clues without announcing solutions.",
+    "Use current features and saved ownership over older descriptions. Respect the current location of dropped objects. Never invent a passage or a previous discovery."
+  ],
+  "items": {
+    "brass_key": "Brass key VII",
+    "rusted_bar": "Rusted iron bar",
+    "loose_brick": "Loose brick",
+    "hinge_pin": "Iron hinge pin"
+  },
+  "item_uses": {
+    "rusted_bar": [
+      "leverage",
+      "prevent_reverse"
+    ],
+    "brass_key": [
+      "unlock:VII"
+    ],
+    "hinge_pin": [
+      "press_recessed_button"
+    ]
+  },
+  "npcs": [
+    {
+      "id": "renn",
+      "unknown_name": "the warden",
+      "name": "Warden Renn",
+      "location": "watchroom",
+      "personality": "Exhausted, proud, quick to defend his post.",
+      "goal": "Keep prisoners in custody unless the flood order is verified.",
+      "agency": {
+        "hostility": "guard_hostile",
+        "permission": "guard_allows",
+        "controls": "brass_key",
+        "topics": {
+          "brass_key": [
+            "flood order"
+          ]
+        },
+        "evidence": "order_read",
+        "status": "Exhausted, responsible for custody and safe evacuation. Flood water is rising.",
+        "equipment": {
+          "baton": {
+            "name": "wooden baton",
+            "impact": "minor"
+          }
+        },
+        "presence": "Warden Renn stands by the board.",
+        "demo": {
+          "neutral": "Renn glances at the ledger. 'Nobody leaves without written orders.'",
+          "permit": "Renn checks the bell tally. 'Two bells already. Take the key.'"
+        },
+        "names": [
+          "guard",
+          "warden",
+          "renn",
+          "warden renn"
+        ]
+      }
+    },
+    {
+      "id": "mara",
+      "unknown_name": "the prisoner",
+      "name": "Mara",
+      "location": "corridor",
+      "personality": "A dry-witted ferryman who counts the seconds between bells.",
+      "goal": "Get out before the flood tide.",
+      "agency": {
+        "hostility": "mara_hostile",
+        "released": "mara_free",
+        "agreement": "mara_agreed",
+        "destination": "sluice",
+        "capability": "prevent_reverse",
+        "topics": {
+          "prevent_reverse": [
+            "wheel",
+            "sluice",
+            "river gate",
+            "rope"
+          ]
+        },
+        "presence": "Mara winds twine around her thumb.",
+        "confined": "Mara grips the bars of cell VII.",
+        "demo": {
+          "neutral": "'The duty ledger records both bells,' Mara whispers. 'Ask the warden about the flood order.'",
+          "assist": "'I know the rope at the gate. I can keep the wheel from slipping.'"
+        },
+        "names": [
+          "mara",
+          "prisoner",
+          "ferryman"
+        ]
+      }
+    },
+    {
+      "id": "iven",
+      "unknown_name": "the millwright",
+      "name": "Iven",
+      "location": "chain_room",
+      "personality": "A prison labourer and former millwright. Exact about machinery, evasive about who ordered the repairs. Resents being hurried.",
+      "goal": "Keep the escape route open for the lower cells without letting the chain run backwards.",
+      "agency": {
+        "names": [
+          "iven",
+          "millwright",
+          "prisoner",
+          "labourer"
+        ],
+        "hostility": "iven_hostile",
+        "presence": "A prisoner in a striped work coat crouches beside the drum. A prison number is stitched over his breast pocket.",
+        "status": "Knows the secondary catch can hold the gate chain. A narrow rigid implement can press its plunger and be withdrawn. He fears the others will be left behind.",
+        "demo": {
+          "neutral": "Iven rubs the stitch marks on his coat. 'Second bell went an hour ago. Tell me they opened the lower cells. That little plunger takes something thin and stiff, like a pin off a door hinge.'"
+        }
+      }
+    }
+  ],
+  "initial_state": {
+    "location": "cell",
+    "silver": 0,
+    "health": 100,
+    "max_health": 100,
+    "inventory": [],
+    "item_owners": {},
+    "flags": {}
+  },
+  "opening": "The dark is absolute. Cold stone presses against your palms. The air is thick with the sour smell of damp. Somewhere close, a drop of water strikes the floor.\n\nYou are alone in an empty cell. You have nothing.",
+  "_zone": {
+    "guides": [
+      "injury"
+    ],
+    "aliases": {
+      "cell": [
+        "cell",
+        "my cell",
+        "dark cell"
+      ],
+      "corridor": [
+        "corridor",
+        "hall",
+        "hallway",
+        "passage",
+        "seven locks"
+      ],
+      "watchroom": [
+        "watchroom",
+        "watch room",
+        "guard room",
+        "guardroom",
+        "upstairs"
+      ],
+      "sluice": [
+        "river gate",
+        "gate",
+        "sluice",
+        "water gate",
+        "downhill"
+      ],
+      "quay": [
+        "quay",
+        "salt quay",
+        "harbour",
+        "outside"
+      ],
+      "chain_room": [
+        "chain room",
+        "chain chamber",
+        "chain-room"
+      ]
+    },
+    "rooms": {
+      "cell": {
+        "leave": [
+          "leave",
+          "leave the cell",
+          "leave my cell",
+          "exit the cell",
+          "go out",
+          "walk out",
+          "go back"
+        ],
+        "barriers": {
+          "corridor": {
+            "flag": "door_pried",
+            "blocked": "The bolt holds. The lower corner gives a little under pressure.",
+            "alternate": "unlocked:door_lock"
+          }
+        },
+        "descriptions": [
+          {
+            "when": "door_pried",
+            "replace": "A wedge of lamplight crosses the stone floor. The door hangs crooked, leaving a gap to the corridor."
+          },
+          {
+            "when": "unlocked:door_lock",
+            "replace": "Lamplight spills through the open doorway. The bolt has slid back into the lock. The corridor lies beyond."
+          }
+        ],
+        "mechanisms": {
+          "pry": {
+            "name": "Lever the lower door corner",
+            "aliases": [
+              "Pry the door open",
+              "pry open the door",
+              "lever the door",
+              "force the door open",
+              "pry the door open with the bar"
+            ],
+            "flag": "door_pried",
+            "blocked_by_relationship": {
+              "object": "hinge_pin",
+              "relation": "attached_to",
+              "target": "door"
+            },
+            "missing": "The pin holds the lower hinge together.",
+            "capability": "leverage",
+            "blocked": "The gap is too narrow for your fingers. You need leverage.",
+            "success": "The door twists on its upper hinge. The bolt stays seated, but you make a gap wide enough to squeeze through."
+          },
+          "prayer": {
+            "name": "Pray to Vesper, god of locks and keys, to unlock the cell",
+            "aliases": [
+              "pray",
+              "pray to vesper",
+              "pray to the god of locks and keys",
+              "pray to vesper to open the door",
+              "every lock remembers its opening"
+            ],
+            "flag": "unlocked:door_lock",
+            "requires_relationship": {
+              "target": "vesper",
+              "value": "devoted"
+            },
+            "missing": "You whisper the prayer. Only the slow drip of water answers. The bolt holds.",
+            "success": "You whisper the old vow. A tiny click answers from inside your closed fist, then a second from the lock. The bolt slides back. The door swings open on soundless hinges.",
+            "already": "The bolt is already drawn back."
+          }
+        },
+        "shortcuts": [
+          {
+            "label": "Pray and leave",
+            "action": "Pray to Vesper and leave the cell",
+            "mechanism": "prayer",
+            "destination": "corridor"
+          }
+        ]
+      },
+      "corridor": {
+        "descriptions": [
+          {
+            "when": "mara_free",
+            "text": "Cell VII stands open."
+          },
+          {
+            "when": "door_pried",
+            "text": "Your old door hangs crooked."
+          },
+          {
+            "when": "unlocked:door_lock",
+            "text": "The bolt on your cell door stands drawn back."
+          }
+        ],
+        "mechanisms": {
+          "free_mara": {
+            "name": "Unlock cell VII",
+            "aliases": [
+              "Free Mara",
+              "unlock cell seven",
+              "unlock cell vii",
+              "free the prisoner",
+              "unlock mara's cell"
+            ],
+            "flag": "mara_free",
+            "capability": "unlock:VII",
+            "blocked": "The lock bears the numeral VII and needs a matching key.",
+            "success": "The lock clicks. Mara steps into the corridor and rubs her wrists."
+          }
+        }
+      },
+      "watchroom": {
+        "leave": [
+          "leave",
+          "go out",
+          "walk out",
+          "go back"
+        ],
+        "mechanisms": {
+          "ledger": {
+            "name": "Read night ledger",
+            "aliases": [
+              "Read the ledger",
+              "inspect the ledger",
+              "read the night ledger",
+              "examine the ledger"
+            ],
+            "flag": "order_read",
+            "repeatable": true,
+            "guard": "renn",
+            "success": "Under the wax you read the flood order. On the second bell release all lower cells. Below it the warden has recorded two bells already."
+          }
+        }
+      },
+      "sluice": {
+        "barriers": {
+          "quay": {
+            "flag": "gate_raised",
+            "blocked": "The river grille bars your way."
+          }
+        },
+        "descriptions": [
+          {
+            "when": "secondary_catch",
+            "text": "A second catch now holds the chain against reverse travel."
+          },
+          {
+            "when": "gate_raised",
+            "replace": "The grille is raised. Steps run to the quay and the corridor leads uphill. The arch leads to the chain room."
+          }
+        ],
+        "mechanisms": {
+          "wheel": {
+            "name": "Operate the damaged handwheel",
+            "aliases": [
+              "Turn the wheel",
+              "turn the handwheel",
+              "open the gate",
+              "raise the gate",
+              "open the river gate"
+            ],
+            "flag": "gate_raised",
+            "capability": "prevent_reverse",
+            "blocked": "The wheel unwinds the moment you let go. Its ratchet needs support.",
+            "success": "The wheel turns. The grille locks overhead and rain blows in from the quay.",
+            "support": {
+              "when": "secondary_catch",
+              "text": "The second catch holds the chain between turns."
+            }
+          }
+        }
+      },
+      "quay": {},
+      "chain_room": {
+        "leave": [
+          "leave",
+          "go back",
+          "return to the gate"
+        ],
+        "descriptions": [
+          {
+            "when": "secondary_catch",
+            "replace": "The secondary catch sits deep between two teeth of the drum. The plunger has sprung back out. The arch leads to the river gate."
+          }
+        ],
+        "mechanisms": {
+          "engage_catch": {
+            "name": "Press the recessed plunger to engage the secondary catch",
+            "aliases": [
+              "press the plunger",
+              "push the plunger",
+              "engage the catch",
+              "engage the secondary catch",
+              "press the plunger with the hinge pin"
+            ],
+            "capability": "press_recessed_button",
+            "flag": "secondary_catch",
+            "blocked": "Your fingertip stops short of the plunger. Something narrow and rigid could reach through the cover.",
+            "success": "The plunger clicks in. You withdraw the tool and the catch drops between two teeth. A shudder runs along the chain towards the river gate.",
+            "already": "The secondary catch is already engaged."
+          }
+        }
+      }
+    }
+  },
+  "_patrons": {
+    "vesper": {
+      "name": "Vesper, god of locks and keys",
+      "discretionary": [
+        "The last click of every lock is said to be a word in his language."
+      ]
+    }
+  },
+  "_starts": {
+    "devoted": {
+      "relationships": {
+        "vesper": "devoted"
+      },
+      "opening": "Your hands are empty, but the old vow remains. You are devoted to Vesper, god of locks and keys. In the dark you remember the first prayer of the locksmiths. 'Every lock remembers its opening.'"
+    }
+  }
+}

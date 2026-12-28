@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storyteller | Break-even calculator</title>
+<style>
+body{font:16px/1.5 system-ui;color:#183531;background:#f4f5ef;margin:auto;max-width:1120px;padding:4vw}
+h1,h2{font-family:Georgia,serif;font-weight:normal;margin:10px 0}h1{font-size:clamp(32px,5vw,56px)}
+small,summary{color:#44605e}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+label{font-size:14px}input,button{font:inherit;color:inherit;padding:8px;border:1px solid #acc2ba;border-radius:6px}
+input{box-sizing:border-box;width:100%;display:block;margin-top:4px}button{cursor:pointer;background:#daeae3;margin:12px 0}
+#info{padding:17px;background:#153d38;color:white;border-radius:8px}section{overflow:auto}
+table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;background:white}
+th,td{text-align:right;padding:12px;border-bottom:1px solid #dde6e3;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{font-size:13px}.loss{color:#a23126}.gain{color:#006745}a{color:inherit}details{margin-top:20px}
+</style>
+<small>AI STORYTELLER &nbsp; / &nbsp; RELEASE PLANNING &nbsp; / &nbsp; USD</small>
+<h1>When does the game pay for itself?</h1>
+<p>Monthly estimates based on 61 completed turns on 24 December 2026. The default stress test triples both input and output. Use 1 for observed usage.</p>
+<form id="params"></form><button id="reset">Reset assumptions</button>
+<p id="info" aria-live="polite"></p><section><table><thead><tr><th>Model</th><th>AI / 1k turns</th><th>Min. subscribers</th><th>Min. paid share</th><th>Monthly result</th><th>Paid turns at break-even?</th></tr></thead><tbody id="results"></tbody></table></section>
+<p>? Maximum average monthly turns per subscriber at your selected paid share, after free users and fixed expenses. A dash means there is no affordable allowance. Minimum subscribers assumes a fixed total audience with each new subscriber replacing one free player.</p>
+<details><summary>Rates and calculation method</summary>
+<p>Standard USD per million uncached tokens, input / output. Select a name for pricing. You can model a different provider using the custom rates above.</p><div id="rates"></div>
+<p>All recorded usage on 24 December divided by completed turns, including overhead from retries and cancellations. Model tokenizers, reasoning, retries, latency and quality may differ. No caching discounts. Enter your expected share of subscription revenue after fees, refunds and applicable sales taxes. Include payroll, infrastructure, marketing and other overhead in fixed costs. The result excludes income taxes.</p>
+<p>Monthly result = paying users ? retained price ? fixed costs ? total turns ? cost per turn. Break-even subscribers = (fixed costs + audience ? free turns ? unit cost) / (retained price ? extra turns per subscriber ? unit cost), rounded up.</p></details>
+<script>
+const models=[["GPT-5 nano",0.05,0.4],["Gemini 3.1 Flash-Lite",0.25,1.5],["GPT-5 mini",0.25,2],["Groq GPT-OSS 120B",0.33,0.71],["Claude Haiku 4.5",1,5],["Claude Sonnet 4.6",3,15]];
+const links=['https://developers.openai.com/api/docs/models/gpt-5-nano','https://ai.google.dev/gemini-api/docs/pricing?hl=en','https://developers.openai.com/api/docs/models/gpt-5-mini','https://console.groq.com/docs/model/openai/gpt-oss-120b','https://platform.claude.com/docs/en/about-claude/pricing','https://platform.claude.com/docs/en/about-claude/pricing'];
+const fields=[['Active players',10000],['Paid share (%)',10],['Monthly price ($)',15],['Revenue retained (%)',80],['Monthly fixed costs ($)',1500],['Free turns per player',30],['Turns per subscriber',1000],['Input multiplier',3],['Output multiplier',3],['Custom input / million',0.5],['Custom output / million',2]];
+const byId=id=>document.getElementById(id);
+const form=byId('params');
+form.innerHTML=fields.map(([name,value],i)=>'<label>'+name+'<input type="number" min="'+(i===0?1:0)+'" '+([1,3].includes(i)?'max="100"':'')+' step="'+(i===0?1:'any')+'" required value="'+value+'"></label>').join('');
+byId('rates').innerHTML=models.map(([name,i,o],n)=>'<a href="'+links[n]+'">'+name+'</a> $'+i+' / $'+o).join('<br>');
+const dollars=(n,d=0)=>n.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d});
+function update(){
+const [n,share,price,keep,fixed,free,paid,im,om,ci,co]=Array.from(form.elements,e=>e.valueAsNumber);
+if(!form.checkValidity() || paid<free){byId('info').textContent='Check the values. Paid turns must be at least free turns.';byId('results').innerHTML='';return}
+const p=Math.round(n*share/100), net=price*keep/100, total=p*paid+(n-p)*free, budget=p*net-fixed;
+byId('info').textContent=p.toLocaleString()+' subscribers  /  '+total.toLocaleString()+' turns  /  '+dollars(budget)+' available for inference  /  '+(total && budget>=0?dollars(budget*1000/total,2)+' ceiling per 1k turns':'No positive spending ceiling');
+byId('results').innerHTML=[...models,['Custom',ci,co]].map(([name,i,o])=>{
+const cost=(244329*i*im+25503*o*om)/61e6, delta=net-(paid-free)*cost;
+const base=fixed+n*free*cost, count=base===0?0:delta>0?Math.ceil(base/delta):Infinity;
+const profit=budget-total*cost, room=budget-(n-p)*free*cost;
+const cap=!p||room<0?'?':cost?Math.floor(room/(p*cost)).toLocaleString():'Unlimited';
+return '<tr><td>'+name+'</td><td>'+dollars(cost*1000,2)+'</td><td>'+(count>n?'Unviable':count.toLocaleString())+'</td><td>'+(count>n?'?':(count*100/n).toFixed(2)+'%')+'</td><td class="'+(profit<0?'loss':'gain')+'">'+dollars(profit)+'</td><td>'+cap+'</td></tr>'}).join('');
+}
+form.oninput=update;form.onsubmit=e=>e.preventDefault();byId('reset').onclick=()=>{form.reset();update()};update();
+</script></html>

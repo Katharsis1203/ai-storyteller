@@ -1,0 +1,29 @@
+{
+  "title": "The Prophet's Challenge",
+  "setting": "Early spring, Year 1217, in Oakhaven's Reach. These are editable prototype scene details, not a definitive canon document.",
+  "rules": [
+    "The player controls Narkathar; never invent his decisions, speech, or thoughts.",
+    "Vaelith is the Goddess of Second Chances. Narkathar's ring marks her reprieve. It is not unlimited invulnerability.",
+    "The prophet of Fate cannot see Narkathar's future because his original fate ended at his first death.",
+    "An attempted action is not automatically successful. NPCs have their own interests.",
+    "NPCs only know what they witnessed, were told, or plausibly learned. Author-only secrets are not public knowledge.",
+    "The entire playable demo takes place inside the Wagonwheel Inn's common room. The bar, hearth, tables and entrance are parts of this one location.",
+    "Keep every turn inside the tavern. Do not narrate travel outside, follow NPCs outside, or skip ahead to the duel. The challenge can be discussed and accepted here.",
+    "If the player tries to leave, briefly explain the tavern-only demo boundary and leave them at the entrance. Do not invent a locked door or force their next decision.",
+    "One modest meal at the inn costs two silver. Passage of time is narrative only in this prototype.",
+    "Health is a basic prototype abstraction, initially 100 out of 100. Maximum health is fixed during play. Change health only for a new injury or explicit recovery in the current turn; ordinary waiting and dialogue preserve it.",
+    "For small demo interactions, touching the hot kettle causes 5 damage and resting by the hearth restores 5 health up to the maximum. Rest cannot revive a character at zero health. These are editable prototype rules, not a complete combat system."
+  ],
+  "locations": {
+    "inn": {"name": "Wagonwheel Inn", "description": "A crowded common room with a bar, hearth, wooden tables and an entrance. Rain taps at the windows; a messenger waits by the fire.", "exits": []}
+  },
+  "entity_facts": {"longsword":{"material":"steel","sharpness":"sharp"}},
+  "items": {"longsword": "Longsword", "ring": "Ring of reprieve", "letter": "Sealed challenge"},
+  "npcs": [
+    {"id": "messenger", "acquainted": true, "name": "The messenger", "location": "inn", "personality": "Formal, watchful, reluctant to be drawn into an argument.", "goal": "Deliver the prophet's challenge and return with an answer.", "knows": ["The terms written in the letter", "Where the champion will wait"], "author_only_secret": "He doubts the prophet's certainty but fears admitting it."},
+    {"id": "senna", "acquainted": true, "name": "Senna Durnic", "location": "inn", "personality": "Practical, observant, stubborn, direct, and dryly witty. Age 18.", "goal": "Understand the danger while preserving her independence.", "knows": ["Narkathar is devoted to Vaelith"], "author_only_secret": "She is more worried by his confidence than she admits."},
+    {"id": "elara", "acquainted": true, "name": "Elara", "location": "inn", "personality": "A measured and analytical scholar with a dry sense of humour.", "goal": "Understand the contradiction between Fate and Reprieve.", "knows": ["General theology", "The Southern Archives"], "author_only_secret": "She suspects the challenge is a theological experiment."}
+  ],
+  "initial_state": {"location": "inn", "silver": 23, "health": 100, "max_health": 100, "inventory": ["longsword", "ring"], "flags": {"challenge_delivered": false, "challenge_accepted": false}},
+  "opening": "Rain ticks against the Wagonwheel Inn's windows. Near the hearth, a travel-stained messenger rises as you approach. A sealed letter rests between his fingers. Senna watches him over the rim of her cup; Elara has stopped pretending to read.\n\n'Narkathar?' he asks. 'I carry a challenge from the prophet of Fate.'"
+}
