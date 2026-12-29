@@ -4,6 +4,14 @@ from typing import Annotated, TypeVar
 from pydantic import BeforeValidator, ValidationInfo
 
 
+class ModelError(Exception):
+    pass
+
+
+class InvalidModelOutput(ModelError):
+    """Only response validation failures are eligible for reinterpretation."""
+
+
 def _empty_if_null(value, info: ValidationInfo):
     if value is None and (info.context or {}).get("model_response"):
         return []

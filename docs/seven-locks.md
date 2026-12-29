@@ -6,7 +6,7 @@ Start empty-handed in the dark. Your goal is to reach Salt Quay. Open **Known su
 
 ## Devoted test start
 
-Choose **Devoted test** for a separate save. **Pray and leave** submits the prayer and movement in one atomic turn with local narration, even in Groq mode. **Return to previous save** restores the original browser selection. To test the steps separately, type **Pray to Vesper** then **Leave the cell**. The normal start has no patron and receives no intervention.
+Choose **Devoted test** for a separate save with a talking rat in the cell and devotion to Vesper. Try asking the rat what it likes to eat. Its fondness for cheese is part of its personality. It uses the same introductions and personal memories as the other NPCs. **Pray and leave** submits the prayer and movement in one atomic turn with local narration, even in Groq mode. **Return to previous save** restores the original browser selection. To test the steps separately, type **Pray to Vesper** then **Leave the cell**. The normal start has no patron and receives no intervention.
 
 The player has a `devoted` relationship to Vesper in the per-game registry. The room mechanism checks that relationship before withdrawing the bolt. The unlocked door and a pried door are independent ways through the barrier. Neither the bar nor the pin moves during the prayer.
 

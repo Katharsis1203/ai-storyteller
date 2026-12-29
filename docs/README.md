@@ -11,6 +11,8 @@ The player describes an attempt. The interpreter proposes requests, the backend 
 - [System maturity, roadmap and exit criteria](prison-phase.md)
 - [Actor identity, physical impacts and incapacity](actor-impacts.md)
 - [Contextual NPC decisions and capability checks](encounters.md)
+- [NPC memories and opinions](npc-memory.md)
+- [Current situation and temporary facts](situation.md)
 
 ## Follow a thrown brick
 

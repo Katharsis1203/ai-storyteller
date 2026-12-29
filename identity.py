@@ -7,6 +7,22 @@ def acquainted(npc, state):
     return record.get("acquainted", npc.get("acquainted", False))
 
 
+# Only unambiguous first-person name claims in dialogue, never a player's nickname.
+SELF_NAME = re.compile(
+    r'["\u201c]\s*(?i:they call me|my name is|my name[\'\u2019]s|call me)\s+'
+    r'([A-Z][\w\'-]*(?: +[A-Z][\w\'-]*){0,3})(?=[.,!?"\u201d])')
+
+
+def name_conflict(text, action, actor, disclosed):
+    """Check a single speaker without interpreting the player's own quoted speech."""
+    for match in SELF_NAME.finditer(text):
+        if match[0][1:].casefold() in action.casefold():
+            continue
+        if not disclosed or match[1].casefold()!=actor["name"].casefold():
+            return True
+    return False
+
+
 class IdentityView:
     """Keep canonical identifiers in storage. Mask both names and name-bearing IDs."""
     def __init__(self, world, state):
@@ -38,6 +54,14 @@ class IdentityView:
             label = self.labels[name]
             return label[0].upper() + label[1:] if match.start() == 0 else label
         return self.pattern.sub(substitute, value)
+
+    def narrator_profile(self, npc, state):
+        """Expose the local actor's identity to the model while retaining public references."""
+        profile = self.project({k:npc[k] for k in
+            ("id","location","unknown_name","personality","goal","knows") if k in npc})
+        profile["name"] = npc["name"]
+        profile["acquainted"] = acquainted(npc,state)
+        return profile
 
     def project(self, value):
         if not self.pattern:

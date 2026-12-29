@@ -9,10 +9,15 @@
 .mechanics-actions{margin:12px 0}.mechanics-actions .suggestions{margin-bottom:10px}.backend-note{font-size:12px;line-height:1.7;color:#c6cdbd;border-left:2px solid var(--gold);padding-left:12px;margin-top:12px}.backend-note[hidden]{display:none}
 .pending-card{border:1px solid var(--gold);border-radius:8px;padding:18px;margin:18px 0;background:var(--panel)}.pending-card[hidden]{display:none}.pending-card p,.pending-card li{font-size:13px;line-height:1.7}.pending-card ul{padding-left:20px}.pending-buttons{display:flex;flex-wrap:wrap;gap:8px}.primary-small{border:0;border-radius:6px;background:var(--gold);color:#182022;padding:10px 14px;font-size:12px;font-weight:650}.backlog-panel{margin-top:28px}.backlog-intro{font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 16px}.process-entry{border-top:1px solid var(--line);padding:14px 0}.process-entry>summary{color:#e8e5dc;line-height:1.6;font-size:13px}.process-stage{margin:14px 0 0 12px;padding-left:14px;border-left:2px solid #51675b}.process-stage h3{font-size:12px;color:var(--gold);margin:0 0 7px}.process-stage p,.process-stage li{font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}.process-stage ul{padding-left:18px}.process-stage[data-status="error"]{border-color:#e99383}.process-data{margin-top:8px}.process-data summary{font-size:11px}#process-backlog{max-height:650px;overflow:auto}#export-backlog{font-size:11px}
 .header-actions{flex-wrap:wrap}#devoted{color:var(--gold)}#shortcuts:empty{display:none}#shortcuts button{border-color:var(--gold);color:var(--gold)}
+#reactions{margin-top:12px;border-top:1px solid #b69b6438;padding-top:10px}
+.reaction-title{font-size:13px;color:var(--gold);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.reaction-title span{font-size:12px;color:#abb3a9}
+#reaction-buttons button{white-space:normal;text-align:left;line-height:1.45;flex:1 1 155px}
+#reaction-buttons button:first-child{border-color:var(--gold);color:var(--gold)}
 </style>
 </head>
 <body><main>
-<header><div><div class="eyebrow">AI STORYTELLER</div><h1 id="title">The Cell</h1><div id="mode" class="mode">Loading adventure…</div></div><div class="header-actions"><button id="new" class="secondary" type="button">New game</button><button id="devoted" class="secondary" title="Start a separate test save devoted to Vesper" type="button">Devoted test</button><button id="resume" type="button" class="secondary" hidden>Return to previous save</button><span id="save-status" data-kind="busy" role="status">Loading…</span></div></header>
+<header><div><div class="eyebrow">AI STORYTELLER</div><h1 id="title">The Cell</h1><div id="mode" class="mode">Loading adventure…</div></div><div class="header-actions"><button id="new" class="secondary" type="button">New game</button><button id="devoted" class="secondary" title="Start a test save with a talking rat and devotion to Vesper" type="button">Devoted test</button><a class="secondary" style="text-decoration:none" href="/playtest" target="_blank" rel="noopener">Playtest</a><button id="resume" type="button" class="secondary" hidden>Return to previous save</button><span id="save-status" data-kind="busy" role="status">Loading…</span></div></header>
 <section class="hud" aria-label="Character status">
 <div class="stat"><span class="stat-label">Health</span><div class="health-heading"><span id="health-value" class="stat-value">—</span><span id="health-condition"></span></div><progress id="health-bar" max="100" value="0" aria-label="Health"></progress></div>
 <div class="stat"><span class="stat-label">Purse</span><span id="silver-value" class="stat-value">—</span> <span class="unit">silver</span></div>
@@ -20,7 +25,7 @@
 <div class="stat"><span class="stat-label">Turn</span><span id="turn-value" class="stat-value">—</span></div>
 </section>
 <div class="layout"><section class="story-column" aria-label="Adventure"><div id="story" aria-live="polite"></div><div id="error" role="alert"></div><section id="pending-panel" class="pending-card" hidden aria-label="Clarify intended action"><h2 id="pending-title">Confirm your intended actions</h2><p id="pending-question"></p><ul id="pending-requests"></ul><p id="pending-effects"></p><div class="pending-buttons"><button id="confirm-pending" type="button" class="primary-small">Make these attempts</button><button id="revise-pending" type="button" class="secondary">Revise input</button><button id="cancel-pending" type="button" class="secondary">Cancel</button></div></section>
-<form id="turn"><div class="input-heading"><label for="action">Your next move</label><select id="intent" aria-label="Input mode"><option value="story">Story action</option><option value="inspect">Ask about stats · no turn</option></select></div><div class="composer-row"><textarea id="action" placeholder="Speak, act, or take a moment to observe…" maxlength="2000" required></textarea><button id="send">Act</button></div><div id="shortcuts" class="suggestions"></div><div id="cell-actions"><div class="suggestions"><button type="button" data-action="Look around">Look around</button><button type="button" data-action="I listen in the dark.">Listen</button><button type="button" data-action="I feel along the wall.">Feel the wall</button><button type="button" data-action="Wait">Wait</button></div></div>
+<form id="turn"><div class="input-heading"><label for="action">Your next move</label><select id="intent" aria-label="Input mode"><option value="story">Story action</option><option value="inspect">Ask about stats · no turn</option></select></div><div class="composer-row"><textarea id="action" placeholder="Speak, act, or take a moment to observe…" maxlength="2000" required></textarea><button id="send">Act</button></div><section id="reactions" hidden aria-label="Direct a reaction"><div class="reaction-title">Direct the scene <span>Optional · uses one turn</span></div><div class="suggestions" id="reaction-buttons"></div></section><div id="shortcuts" class="suggestions"></div><div id="cell-actions"><div class="suggestions"><button type="button" data-action="Look around">Look around</button><button type="button" data-action="I listen in the dark.">Listen</button><button type="button" data-action="I feel along the wall.">Feel the wall</button><button type="button" data-action="Wait">Wait</button></div></div>
 <details id="zone-hints" style="margin-top:12px"><summary>Known surroundings</summary><ul id="zone-actions"></ul></details>
 <div id="inn-actions" hidden><div class="suggestions"><button type="button" data-action="Ask the messenger why I was chosen">Ask the messenger</button><button type="button" data-action="/buy meal">Buy a meal</button><button type="button" data-action="Wait">Wait</button></div><details class="mechanics-actions"><summary>Supported actions · backend rules</summary><div class="suggestions"><button type="button" data-action="/buy meal">Meal · 2 silver</button><button type="button" data-action="/buy beer 2">Two beers · 2 silver</button><button type="button" data-action="/give longsword senna">Give sword to Senna</button><button type="button" data-action="/return longsword senna">Ask for sword back</button><button type="button" data-action="/take letter">Take letter</button><button type="button" data-action="/accept challenge">Accept challenge</button><button type="button" data-action="/injury stub_toe">Stub toe · −1 HP</button><button type="button" data-action="/injury paper_cut">Paper cut · −1 HP</button><button type="button" data-action="/injury hot_kettle">Hot kettle · −5 HP</button><button type="button" data-action="/heal leaf">Elara's leaf · +2 HP, single-use</button><button type="button" data-action="/rest">Rest · up to +5 HP</button></div><p class="export-note">Buttons fill the action box. Press Act to submit. Freeform text without a recognized action changes no backend values.</p></details></div><p id="mechanics-feedback" class="backend-note" hidden></p><p id="status" role="status"></p><section id="inspection" class="inspection" hidden aria-label="Stats answer"><h2>Stats answer · no turn used</h2><p id="inspection-text"></p></section></form></section>
 <aside><section class="panel" aria-label="Inventory"><h2>Inventory</h2><ul id="inventory"><li>Loading…</li></ul></section>
@@ -139,6 +144,10 @@ function show() {
     if (!user) passage.id = `turn-${turn}`;
     const label = document.createElement('div'); label.className = 'passage-label'; label.textContent = turn === 0 ? 'Opening scene' : `${user ? 'You' : 'Story'} · Turn ${turn}`;
     const text = document.createElement('p'); text.className = 'passage-text'; text.textContent = message.content;
+    if (user && /^\/reaction [1-3]$/i.test(message.content)) {
+      label.textContent = 'Direction · Turn ' + turn;
+      text.textContent = 'You chose how the scene continues.';
+    }
     passage.append(label, text); el('story').append(passage);
   }
   const {health, max_health: maximum} = game.state;
@@ -166,6 +175,14 @@ function show() {
   el('mode').textContent = (game.mode === 'demo' ? 'Scripted demo' : 'Live Groq') + ' - ' + location.name;
   el('inn-actions').hidden = game.state.location !== 'inn';
   el('resume').hidden = !localStorage.getItem('storyteller-before-test');
+  el('reactions').hidden = !game.reactions?.length || el('intent').value !== 'story';
+  el('reaction-buttons').replaceChildren(...(game.reactions || []).map((line, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = line;
+    button.onclick = () => submitTurn('/reaction ' + (index + 1), true);
+    return button;
+  }));
   el('shortcuts').replaceChildren(...(game.shortcuts || []).map(shortcut => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -266,8 +283,14 @@ el('export-backlog').onclick = async () => {
   } catch (error) { el('error').textContent = error.message; }
   finally { busy(false); saveStatus(game.pending_action ? 'Awaiting decision' : 'Saved', game.pending_action ? 'busy' : 'saved'); }
 };
-el('turn').onsubmit = async event => {
-  event.preventDefault(); const action = el('action').value.trim();
+el('intent').addEventListener('change', () => {
+  el('reactions').hidden = !game?.reactions?.length || el('intent').value !== 'story';
+});
+el('turn').onsubmit = event => {
+  event.preventDefault();
+  submitTurn(el('action').value.trim());
+};
+async function submitTurn(action, reaction = false) {
   if (pending || !action || !game) return;
   const intent = el('intent').value || 'story';
   const signature = JSON.stringify({game: game.id, revision: game.revision, action, intent});
@@ -275,7 +298,7 @@ el('turn').onsubmit = async event => {
   busy(true); el('error').textContent = ''; el('status').textContent = intent === 'inspect' ? 'Reading saved stats…' : 'Applying backend rules, then writing the scene…';
   try {
     game = await api(`/api/games/${game.id}/turn`, {method: 'POST', body: JSON.stringify({action, revision: game.revision, intent, request_id: submission.id})});
-    if (!game.pending_action || game.inspection_reply) { submission = null; el('action').value = ''; }
+    if (!game.pending_action || game.inspection_reply) { submission = null; if (!reaction) el('action').value = ''; }
     show(); (game.pending_action ? el('pending-panel') : el('turn')).scrollIntoView({behavior: 'smooth', block: 'end'});
   } catch (error) { try { game = await api(`/api/games/${game.id}`); show(); } catch {} el('error').textContent = error.message; el('status').textContent = 'The request failed. The process backlog shows any captured stage results. No automatic retry was made.'; saveStatus('Turn not saved', 'error'); }
   finally { busy(false); el('action').focus(); }
@@ -284,8 +307,19 @@ el('turn').onsubmit = async event => {
   busy(true);
   try {
     world = await api('/api/world'); el('title').textContent = world.title;
-    const id = localStorage.getItem('storyteller-game');
-    if (id) { game = await api(`/api/games/${encodeURIComponent(id)}`); show(); } else await newGame();
+    const url = new URL(location.href);
+    const previous = localStorage.getItem('storyteller-game');
+    const id = url.searchParams.get('save') || previous;
+    if (id) {
+      game = await api('/api/games/' + encodeURIComponent(id));
+      if (url.searchParams.has('save')) {
+        if (previous && previous !== game.id) localStorage.setItem('storyteller-before-test', previous);
+        localStorage.setItem('storyteller-game', game.id);
+        url.searchParams.delete('save');
+        history.replaceState(null, '', url);
+      }
+      show();
+    } else await newGame();
   } catch (error) { el('error').textContent = error.message + ' Use New game if the old save no longer exists.'; saveStatus('Could not load', 'error'); }
   finally { busy(false); }
 })();

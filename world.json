@@ -11,7 +11,6 @@
   "locations": {
     "corridor": {
       "name": "Seven Locks",
-      "allow_loose_props": false,
       "description": "A lamp gutters over the numbered cells. Steps climb to the watchroom. Downhill, black water slaps against the river gate.",
       "exits": [
         "cell",
@@ -21,7 +20,6 @@
     },
     "watchroom": {
       "name": "Watchroom",
-      "allow_loose_props": false,
       "description": "An overturned chair blocks the hearth. On the duty board, six hooks stand empty. The night ledger lies open under a spill of wax. The stairs lead back to the corridor.",
       "exits": [
         "corridor"
@@ -29,7 +27,6 @@
     },
     "sluice": {
       "name": "River Gate",
-      "allow_loose_props": false,
       "description": "A chain runs from a handwheel to the river grille. Its ratchet has lost a tooth. A release rope hangs a full arm span beyond the wheel. The corridor climbs back uphill. The chain rattles through an arch marked CHAIN ROOM.",
       "exits": [
         "corridor",
@@ -39,7 +36,6 @@
     },
     "quay": {
       "name": "Salt Quay",
-      "allow_loose_props": false,
       "description": "Cold rain freckles the harbour. The watch bell sounds behind you. Ahead, fishing boats put out into the grey morning. You have escaped Seven Locks. The river gate is still open behind you.",
       "exits": [
         "sluice"
@@ -47,21 +43,20 @@
     },
     "cell": {
       "name": "Dark Cell",
-      "allow_loose_props": false,
+      "absent_scenery": ["furniture","chair","stool","bench","bed","cot","mattress","table","desk","cabinet","shelf","torch","lamp","lantern","candle"],
       "run_up_paces": 4,
       "hard_surfaces": {
         "floor": "stone",
         "wall": "stone",
         "door": "iron"
       },
-      "description": "A pitch-dark stone cell. Moisture beads on the walls. The air smells of mildew. A shut iron door sits flush with the stone. There is no light, furniture or other occupant.",
+      "description": "A pitch-dark stone cell. Moisture beads on the walls. The air smells of mildew. A shut iron door sits flush with the stone. There is no light or furniture.",
       "exits": [
         "corridor"
       ]
     },
     "chain_room": {
       "name": "Chain Room",
-      "allow_loose_props": false,
       "hard_surfaces": {
         "drum": "iron",
         "floor": "stone"
@@ -367,7 +362,7 @@
   },
   "rules": [
     "Respect the darkness and the current exits. Only a resolved move changes rooms. Describe what they can hear, smell and feel in response to their actions.",
-    "The player starts alone with nothing. Do not invent additional objects, people, quests, escape routes or a backstory.",
+    "The player starts with nothing. Only listed occupants are present. Do not invent additional objects, people, quests, escape routes or a backstory.",
     "Reveal details only when the player explores the relevant area with an appropriate sense. Looking in the dark reveals no features. Use relative directions unless the player has established a bearing. Describe tactile clues without announcing solutions.",
     "Use current features and saved ownership over older descriptions. Respect the current location of dropped objects. Never invent a passage or a previous discovery."
   ],
@@ -482,6 +477,23 @@
           "neutral": "Iven rubs the stitch marks on his coat. 'Second bell went an hour ago. Tell me they opened the lower cells. That little plunger takes something thin and stiff, like a pin off a door hinge.'"
         }
       }
+    },
+    {
+      "id": "pipkin",
+      "name": "Pipkin",
+      "unknown_name": "the rat",
+      "location": null,
+      "personality": "A talking brown rat with a dry wit and a keen nose. Loves cheese, especially the hard, salty rind. Takes pride in being a discerning judge of food.",
+      "goal": "Find a good meal and keep out from under boots.",
+      "agency": {
+        "names": ["rat", "talking rat", "brown rat", "pipkin"],
+        "hostility": "rat_hostile",
+        "presence": "A talking rat is nearby. Tiny claws patter over the damp stone.",
+        "status": "Speaks the common tongue. Small enough to perch on a hand.",
+        "demo": {
+          "neutral": "Whiskers brush your ankle. 'I can smell yesterday's supper on a man's breath,' the rat says. 'Yours is a very sad story. Any chance of cheese?'"
+        }
+      }
     }
   ],
   "initial_state": {
@@ -584,7 +596,16 @@
             "missing": "The pin holds the lower hinge together.",
             "capability": "leverage",
             "blocked": "The gap is too narrow for your fingers. You need leverage.",
-            "success": "The door twists on its upper hinge. The bolt stays seated, but you make a gap wide enough to squeeze through."
+            "events": [
+              {
+                "subject": "The door",
+                "result": "twists on its upper hinge, leaving a gap wide enough to pass through"
+              },
+              {
+                "subject": "The bolt",
+                "result": "stays seated"
+              }
+            ]
           },
           "prayer": {
             "name": "Pray to Vesper, god of locks and keys, to unlock the cell",
@@ -600,8 +621,24 @@
               "target": "vesper",
               "value": "devoted"
             },
-            "missing": "You whisper the prayer. Only the slow drip of water answers. The bolt holds.",
-            "success": "You whisper the old vow. A tiny click answers from inside your closed fist, then a second from the lock. The bolt slides back. The door swings open on soundless hinges.",
+            "missing": "Only the slow drip of water answers. The bolt holds.",
+            "events": [
+              {
+                "subject": "Vesper, god of locks and keys",
+                "result": "answers the appeal",
+                "flavor": "Two faint clicks, the second from the lock."
+              },
+              {
+                "subject": "The bolt",
+                "result": "slides back",
+                "cause": "divine intervention"
+              },
+              {
+                "subject": "The cell door",
+                "result": "swings open",
+                "flavor": "Soundless hinges."
+              }
+            ],
             "already": "The bolt is already drawn back."
           }
         },
@@ -640,9 +677,20 @@
               "unlock mara's cell"
             ],
             "flag": "mara_free",
+            "beneficiary": "mara",
             "capability": "unlock:VII",
             "blocked": "The lock bears the numeral VII and needs a matching key.",
-            "success": "The lock clicks. Mara steps into the corridor and rubs her wrists."
+            "events": [
+              {
+                "subject": "The lock on cell VII",
+                "result": "opens",
+                "flavor": "A sharp click."
+              },
+              {
+                "subject": "Mara",
+                "result": "steps into the corridor"
+              }
+            ]
           }
         }
       },
@@ -665,7 +713,17 @@
             "flag": "order_read",
             "repeatable": true,
             "guard": "renn",
-            "success": "Under the wax you read the flood order. On the second bell release all lower cells. Below it the warden has recorded two bells already."
+            "events": [
+              {
+                "subject": "The flood order",
+                "result": "calls for all lower cells to be released on the second bell",
+                "flavor": "Wax on the page."
+              },
+              {
+                "subject": "The warden's entry",
+                "result": "records two bells already sounded"
+              }
+            ]
           }
         }
       },
@@ -698,8 +756,18 @@
             ],
             "flag": "gate_raised",
             "capability": "prevent_reverse",
-            "blocked": "The wheel unwinds the moment you let go. Its ratchet needs support.",
-            "success": "The wheel turns. The grille locks overhead and rain blows in from the quay.",
+            "blocked": "The wheel unwinds without support. Its ratchet needs support.",
+            "events": [
+              {
+                "subject": "The wheel",
+                "result": "turns"
+              },
+              {
+                "subject": "The grille",
+                "result": "locks overhead",
+                "flavor": "Rain blows in from the quay."
+              }
+            ],
             "support": {
               "when": "secondary_catch",
               "text": "The second catch holds the chain between turns."
@@ -732,8 +800,18 @@
             ],
             "capability": "press_recessed_button",
             "flag": "secondary_catch",
-            "blocked": "Your fingertip stops short of the plunger. Something narrow and rigid could reach through the cover.",
-            "success": "The plunger clicks in. You withdraw the tool and the catch drops between two teeth. A shudder runs along the chain towards the river gate.",
+            "blocked": "The plunger is recessed beyond finger reach. Something narrow and rigid could reach through the cover.",
+            "events": [
+              {
+                "subject": "The plunger",
+                "result": "clicks in"
+              },
+              {
+                "subject": "The secondary catch",
+                "result": "drops between two teeth",
+                "flavor": "A shudder runs along the chain towards the river gate."
+              }
+            ],
             "already": "The secondary catch is already engaged."
           }
         }
@@ -750,6 +828,8 @@
   },
   "_starts": {
     "devoted": {
+      "actor_locations": {"pipkin": "cell"},
+      "opening_override": "Cold water seeps through your clothes. You feel along the bare floor of a pitch-dark cell. Your pockets are empty.\n\nSomething small puts two paws on your thumb. A rat sniffs each of your fingers in turn.\n\n\"No cheese,\" it says at last. \"Well. What did they put you in here for?\"",
       "relationships": {
         "vesper": "devoted"
       },

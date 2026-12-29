@@ -1,0 +1,156 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Playtest · AI Storyteller</title>
+<style>
+:root{color-scheme:dark;font:15px/1.55 system-ui;background:#12171c;color:#ebe6dc;--muted:#a8b4b0;--gold:#d5b982;--line:#394643}
+[hidden]{display:none!important}*{box-sizing:border-box}body{max-width:1040px;padding:32px 20px;margin:auto}h1{font:38px Georgia;margin:4px 0 12px}h2,small{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+main{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;margin-top:22px}section{min-width:0;padding:20px;background:#1a2226;border:1px solid var(--line);border-radius:12px}p{color:var(--muted);margin:8px 0 16px}button,select,a{font:inherit;font-size:13px;border:1px solid #617069;border-radius:7px;background:transparent;padding:8px 11px;color:inherit;cursor:pointer;text-decoration:none}option{background:#1a2226}button:hover,a:hover{border-color:var(--gold)}button:disabled{opacity:.45;cursor:default}.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}textarea{font:14px/1.65 system-ui;color:inherit;width:100%;border-radius:7px;border:1px solid #4a5953;background:#12171c;padding:12px;resize:vertical}#run,#continue{background:var(--gold);font-weight:650;color:#141b20}progress{width:100%;accent-color:var(--gold)}#status{overflow-wrap:anywhere}#log{max-height:65vh;overflow:auto}article{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}article p{white-space:pre-wrap;font:17px/1.65 Georgia;color:#efe9dc}article div{font-size:13px;color:var(--muted)}.blocked{color:#f4ae90}#stats,label{font-size:13px;color:var(--muted)}@media(max-width:750px){main{grid-template-columns:1fr}}
+</style>
+<small>AI Storyteller / Developer tools</small>
+<h1>Playtest</h1>
+<p>Run a sequence in a fresh save. Your current adventure stays untouched. Keep this tab open while it plays.</p>
+<main>
+<section>
+<h2>Prompt queue</h2>
+<div class="row"><button id="preset">Prison route</button><button id="import">Copy current save</button><button id="last">Last script</button></div>
+<label for="script">One action per line · up to 100 turns</label>
+<textarea id="script" rows="12" spellcheck="false"></textarea>
+<div class="row"><select id="start" aria-label="Starting scenario"><option value="devoted">Devoted · rat and Vesper</option><option value="normal">Standard cell</option></select>
+<label><input type="checkbox" checked id="auto"> Auto-confirm previews</label></div>
+<p id="mode"></p>
+<div class="row"><button id="run">Start fresh test</button><button id="continue" hidden>Resume</button><button id="pause" hidden>Pause</button><button id="stop" hidden>End test</button></div>
+</section>
+<section>
+<h2>Test run</h2>
+<div id="status" role="status">Ready</div>
+<progress id="progress" value="0" max="1"></progress>
+<div id="stats"></div>
+<div class="row" id="links" hidden><a id="open" target="_blank" rel="noopener">Open test save</a><a id="report">Download log</a></div>
+<div id="log"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const route=`"Hey big guy, hungry?" I ask the talking rat.
+I pray to Vesper to open the cell door.
+Enter the corridor
+Go to the watchroom
+I ask the warden if he can spare some cheese for the talking rat.
+I challenge the warden to a friendly flexing contest.
+I strike six impressive poses and gesture for him to take his turn.
+I ask the warden to hand me a piece of cheese as a prize for our contest.
+Pick up the cheese from the floor
+Go to the corridor
+Go to the cell
+I hand the cheese to the talking rat.
+I ask the rat his name.
+I offer the rat my friendship and ask if he wants to travel with me.`;
+const statusLine=text=>$('status').textContent=text;
+const lines=()=>$('script').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let game=null,running=false,pausing=false,done=0,blocked=0,request=null,nextAt=0;
+async function api(url,body){
+  const response=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await response.json();
+  if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));
+  return data;
+}
+function load(text,start='devoted'){
+  $('script').value=text;$('start').value=start;
+  statusLine('Ready · '+lines().length+' prompts');
+}
+$('preset').onclick=()=>load(route);
+$('last').onclick=()=>{const last=JSON.parse(localStorage.getItem('playtest-script')||'null');if(last)load(last.text,last.start)};
+$('import').onclick=async()=>{
+  const id=localStorage.getItem('storyteller-game');
+  if(!id)return statusLine('No current save found.');
+  controls(true);
+  try{
+    const source=await api('/api/games/'+encodeURIComponent(id));
+    load(source.messages.filter(m=>m.role==='user').map(m=>m.content.replace(/\s*\n\s*/g,' ')).join('\n'),source.state.relationships?.vesper==='devoted'?'devoted':'normal');
+  }catch(e){statusLine(e.message)}finally{controls(false)}
+};
+function controls(active){
+  running=active;
+  for(const id of ['preset','import','start','last'])$(id).disabled=active||!!game;
+  $('last').disabled ||= !localStorage.getItem('playtest-script');
+  $('script').readOnly=active;
+  $('run').hidden=!!game;$('run').disabled=active;
+  $('continue').hidden=!game||active;
+  $('pause').hidden=!game||!active;$('pause').disabled=pausing;
+  $('stop').hidden=!game||active;
+}
+function stats(){
+  $('progress').max=Math.max(1,done+lines().length);$('progress').value=done;
+  const s=game.state;
+  $('stats').textContent=done+' saved · '+blocked+' blocked · '+s.location+' · '+s.health+' HP · Inventory '+(s.inventory.join(', ')||'empty');
+}
+function record(action){
+  const entry=document.createElement('article');
+  const failed=game.last_changes?.outcomes?.some(o=>o.status==='blocked');
+  if(failed)blocked++;
+  for(const [tag,text] of [['small','Turn '+game.revision+' · '+game.state.location+(failed?' · Blocked':'')],['div',action],['p',game.messages.at(-1).content]]){
+    const node=document.createElement(tag);node.textContent=text;if(failed&&tag==='small')node.className='blocked';entry.append(node);
+  }
+  $('log').prepend(entry);$('log').scrollTop=0;
+}
+async function play(){
+  if(running)return;
+  const queue=lines();
+  if(!queue.length||queue.length+done>100||queue.some(line=>line.length>2000))return statusLine('Use 1–100 prompts of up to 2,000 characters each.');
+  pausing=false;controls(true);
+  try{
+    if(!game){
+      localStorage.setItem('playtest-script',JSON.stringify({text:$('script').value,start:$('start').value}));
+      statusLine('Creating a new test save…');
+      game=await api('/api/games'+($('start').value==='devoted'?'?start=devoted':''),{});
+      $('log').replaceChildren();$('links').hidden=false;
+      $('open').href='/?save='+game.id;$('report').href='/api/games/'+game.id+'/backlog.txt';
+      controls(true);
+    }
+    stats();
+    while(queue.length&&!pausing){
+      const action=queue[0],base='/api/games/'+game.id;
+      while(Date.now()<nextAt&&!pausing){
+        statusLine('Cooling down · '+Math.ceil((nextAt-Date.now())/1000)+'s · Next: '+action);
+        await sleep(400);
+      }
+      if(pausing)break;
+      const revision=game.revision;
+      statusLine('Playing '+(done+1)+' of '+(done+queue.length)+' · '+action);
+      if(!request||request.action!==action)request={action,revision,playtest:true,request_id:crypto.randomUUID()};
+      game=await api(base+'/turn',request);
+      const proposal=game.pending_action;
+      if(proposal){
+        if(proposal.status==='awaiting_confirmation'&&$('auto').checked&&!pausing){
+          statusLine('Confirming test preview · '+action);
+          game=await api(base+'/pending/'+proposal.id,{decision:'confirm'});
+        }else{
+          throw Error((proposal.question||'Confirmation needed.')+' Edit the first line or enable auto-confirm, then resume.');
+        }
+      }
+      if(game.revision!==revision+1||game.pending_action)throw Error('No saved turn. Check the test save before resuming.');
+      record(action);done++;queue.shift();request=null;
+      $('script').value=queue.join('\n');stats();
+      nextAt=Date.now()+(game.mode==='groq'?61000:250);
+      if(!game.state.health&&queue.length)throw Error('Health reached zero. Review the test save.');
+    }
+    if(!queue.length){statusLine('Complete · '+done+' turns saved');finish()}
+    else statusLine('Paused · Edit remaining prompts or resume.');
+  }catch(e){statusLine('Paused · '+e.message)}
+  finally{controls(false)}
+}
+function finish(){
+  game=null;request=null;done=blocked=0;
+  const last=JSON.parse(localStorage.getItem('playtest-script'));
+  if(last)$('script').value=last.text;
+}
+$('run').onclick=$('continue').onclick=play;
+$('pause').onclick=()=>{pausing=true;$('pause').disabled=true;statusLine('Pausing after any active request…')};
+$('stop').onclick=()=>{finish();controls(false);statusLine('Ended · Test save retained.')};
+load(route);controls(false);
+api('/api/world').then(w=>$('mode').textContent=w.mode==='demo'?'Demo mode · fast local playback.':'Live tests use Groq quota. Waits 61 seconds between turns and retries short rate limits.').catch(e=>statusLine(e.message));
+</script>
+</html>

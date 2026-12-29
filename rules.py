@@ -12,12 +12,12 @@ from relationships import transitions
 from force import THROW_FORCE, ThrowCommand, resolve_throw, SurfaceHint, ForceCommand, resolve_force, surface_profile
 from consequences import assess, reactions
 
-from objects import ObjectRecord, PORTABLE, promote
+from objects import Prop, eligible, prop_record, ObjectRecord, promote, recover_loose_item, placed, available_key, item_key, deliveries, ordinary_find, pickup_key
 
 from modifiers import review_damage, review_force
 from chains import RequestChain
 
-RULES_VERSION = "introductions-1"
+RULES_VERSION = "relationship-guide-1"
 CATALOG = {"meal": {"price": 2}, "beer": {"price": 1}}
 INJURIES = {"stub_toe": 1, "paper_cut": 1, "hot_kettle": 5}
 RECOVERY = {"healing_leaf": 2, "hearth_rest": 5}
@@ -38,6 +38,7 @@ class BuyCommand(BaseModel):
 class GiveCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     type: Literal["give"]
+    source: str = Field(default="player",min_length=1,max_length=100)
     item: str = Field(min_length=1, max_length=100)
     target: str = Field(min_length=1, max_length=100)
 
@@ -50,14 +51,23 @@ class InjuryCommand(BaseModel):
     severity: Literal["trivial", "minor"]
 
 
+class RepositionCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    type: Literal["reposition"]
+    target: str = Field(min_length=1,max_length=60)
+    destination: str = Field(min_length=1,max_length=60)
+    relation: Literal["on","beside","under"] = "on"
+
+
 class PickupCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     type: Literal["pickup"]
+    discovery: Prop | None = None
     target: str = Field(min_length=1, max_length=100)
     surface_hint: SurfaceHint | None = None
 
 
-Command = Annotated[Union[zone.SceneCommand, zone.SocialCommand, SimpleCommand, BuyCommand, GiveCommand, InjuryCommand, ForceCommand, PickupCommand, ThrowCommand], Field(discriminator="type")]
+Command = Annotated[Union[zone.SceneCommand, zone.SocialCommand, SimpleCommand, BuyCommand, GiveCommand, InjuryCommand, ForceCommand, PickupCommand, RepositionCommand, ThrowCommand], Field(discriminator="type")]
 COMMAND_ADAPTER = TypeAdapter(Command)
 
 
@@ -219,20 +229,47 @@ CELL_ACTIONS = ("wait", "observe", "stub_toe", "injury")
 
 def apply_command(state, command, world, *, modifiers=(), action=""):
     kind = command["type"]
-    if "_zone" in world and kind not in CELL_ACTIONS and kind not in {"apply_force","pickup","throw","move","interact","social"}:
+    if "_zone" in world and kind not in CELL_ACTIONS and kind not in {"apply_force","pickup","throw","move","interact","social","give","reposition"}:
         raise ValueError("That action is unavailable here.")
     def present(actor):
         return any(n["id"] == actor and n.get("location") == state["location"] for n in world["npcs"])
     def transfer(item, owner):
         state["item_owners"][item] = owner
         state["inventory"] = [i for i in state["inventory"] if i != item]
-        if owner == "player": state["inventory"].append(item)
+        if owner == "player":
+            state["inventory"].append(item)
+            state["objects"].get(item,{}).get("properties",{}).pop("position",None)
     if kind in {"wait", "observe"}: return "No tracked state changes."
     if state["health"] == 0: raise ValueError("You need help at zero health; this action cannot be performed.")
     if kind in ("move","interact","social"):
         return zone.resolve(state,command,world)
+    if kind == "reposition":
+        key, anchor = item_key(command["target"]), item_key(command["destination"])
+        room = world["locations"][state["location"]]
+        props = world.get("_props",{})
+        anchors = {"floor", *room.get("hard_surfaces",{}), *props}
+        anchors.update(k for k,o in state["objects"].items() if o["location"]==state["location"]
+                       and state["item_owners"].get(k)=="floor")
+        if not anchor or key == anchor or anchor not in anchors:
+            raise ValueError("There is no suitable place there.")
+        obj = state["objects"].get(key)
+        if not obj and key in props and eligible(key,world,state):
+            obj = prop_record(key,props[key],state,"soft object")
+            state["objects"][key] = obj
+        elif not obj or state["item_owners"].get(key) not in ("floor","player"):
+            raise ValueError("That object is not free to move.")
+        if obj["location"] != state["location"] or obj.get("properties",{}).get("size") in ("fixed","large"):
+            raise ValueError("You cannot shift it that way.")
+        position = command["relation"]+" the "+anchor.replace("_"," ")
+        obj.setdefault("properties",{})["position"] = position
+        transfer(key,"floor")
+        state.setdefault("floor_locations",{})[key] = state["location"]
+        return f"You put the {obj['name']} {position}."
     if kind == "pickup":
         target = command["target"]
+        if target not in world["items"] and target not in world.get("features",{}):
+            target = pickup_key(target,world,state)
+            command["target"] = target
         feature=world.get("features",{}).get(target,{})
         if (feature.get("portable") and target not in state["item_owners"]
                 and feature.get("location")==state["location"] and target in world["items"]):
@@ -251,12 +288,30 @@ def apply_command(state, command, world, *, modifiers=(), action=""):
                 raise ValueError("That object is no longer available.")
             transfer(target,"player")
             return f"You pick up the {obj['name'].lower()}."
-        if target in PORTABLE and target not in state['item_owners']:
+        prop = world.get("_props",{}).get(target)
+        if prop is None and command.get("discovery"):
+            candidate = command["discovery"]
+            if (ordinary_find(target,candidate) and re.search(r"\b(?:look for|search|find|seek|scour|rummage)\b",action,re.I)
+                    and re.search(r"\b"+re.escape(target.replace("_"," "))+r"\b",action,re.I)
+                    and not re.search(r"\b(?:conjure|summon|wish|pretend|imagine|magical|enchanted|master key)\b",action,re.I)):
+                prop = candidate
+        if prop and eligible(target,world,state):
+            if prop["size"] not in ("small","medium"):
+                raise ValueError("You cannot lift that away.")
+            obj = prop_record(target,prop,state,"soft object")
+            state["objects"][target] = obj
+            transfer(target,"player")
+            return f"You pick up the {obj['name']}."
+        if eligible(target,world,state):
             profile=surface_profile(command,world,state)
             if profile and profile[1] in ("scene","recent narration"):
                 obj=promote(state,target,*profile,world=world)
                 transfer(target,"player")
                 return f"You pick up the {obj['name'].lower()}."
+        if obj := recover_loose_item(target,world,state):
+            state["objects"][target] = obj
+            transfer(target,"player")
+            return f"You pick up the {obj['name']}."
         raise ValueError("There is no such loose item here to pick up.")
     if kind == "apply_force":
         return resolve_force(state, command, world, modifiers=modifiers, action=action)
@@ -302,15 +357,92 @@ def apply_command(state, command, world, *, modifiers=(), action=""):
         return "You read the letter; no tracked changes."
     if kind == "give":
         item, target = command["item"], command["target"]
-        if item not in world["items"] or state["item_owners"].get(item) != "player": raise ValueError("You do not own that item.")
-        if not present(target): raise ValueError("The recipient is not a known NPC present here.")
+        source = command.get("source","player")
+        if source == target or target == "floor":
+            raise ValueError("Choose a different recipient.")
+        if source=="floor" and item in state["inventory"]:
+            raise ValueError("That item is already held.")
+        labels = {"player":"you","floor":"the ground"}
+        for actor in (source,target):
+            if actor in labels:
+                continue
+            if "_zone" in world:
+                npc = zone.present(world,state,actor)
+                if not actors.able(npc,state):
+                    raise ValueError("They cannot exchange items right now.")
+                labels[actor] = npc["name"]
+            elif present(actor):
+                labels[actor] = actor
+            else:
+                raise ValueError("The recipient is not a known NPC present here.")
+        if source == "floor":
+            if item not in world["items"] and item != item_key(item):
+                raise ValueError("Use the local item identifier.")
+            # Reuse pickup checks for location, portability, discovery and access.
+            apply_command(state,dict(type="pickup",target=item),world)
+            state.get("floor_locations",{}).pop(item,None)
+        elif source != "player" and item not in state["objects"]:
+            raise ValueError("That item requires its own release or access rules.")
+        name = state["objects"].get(item,{}).get("name") or world["items"].get(item)
+        if not name or state["item_owners"].get(item) != ("player" if source=="floor" else source):
+            raise ValueError("You do not own that item." if source=="player" else "That item is unavailable.")
         transfer(item, target)
-        return f"Transferred {world['items'][item]} to {target}."
+        if item in state["objects"]:
+            state["objects"][item]["location"] = state["location"]
+        if source=="floor":
+            return f"You pick up the {name}." if target=="player" else f"{labels[target]} picks up the {name}."
+        if source=="player":
+            return f"You give the {name} to {labels[target]}."
+        return f"{labels[source]} gives the {name} to {labels[target]}."
     if kind == "return_sword":
         if state["item_owners"].get("longsword") != "senna" or not present("senna"): raise ValueError("Senna does not hold the sword here.")
         transfer("longsword", "player")
         return "Senna returned your longsword under the tavern's return rule."
     raise ValueError("This action has no registered handler.")
+
+
+def promote_items(resolution, proposals, narration, world):
+    """Record narratively established props through the normal validated save/event path."""
+    if not proposals or any(o["status"]=="blocked" for o in resolution.outcomes):
+        return
+    for item in proposals:
+        before = resolution.state
+        key = available_key(item.name,before,world)
+        if not key or not eligible(item.name,world,before):
+            continue
+        owner = item.placement
+        if owner=="npc":
+            npc = next((n for n in zone.actors(world,before) if n["id"]==item.recipient),None)
+            if not npc or not actors.able(npc,before):
+                continue
+            names = [npc["name"],npc.get("unknown_name",""),*npc["agency"].get("names",[])]
+            if not any(key==item_key(gift) for label in names if label
+                       for gift in deliveries(narration,label)):
+                continue
+            owner = npc["id"]
+        elif item.recipient or not placed(item.name,narration,item.placement,explicit=True):
+            continue
+        if item.placement=="player":
+            local = (n for n in world["npcs"] if before.get("actor_locations",{}).get(
+                n["id"],n["location"])==before["location"])
+            if not any(not n.get("agency") or actors.able(n,before) for n in local):
+                continue
+        state = copy.deepcopy(before)
+        state["objects"][key] = dict(name=item.name,material=item.material.casefold(),source="narration",
+                                     location=state["location"],condition="intact")
+        state["item_owners"][key] = owner
+        if owner == "player":
+            state["inventory"].append(key)
+        elif owner == "floor":
+            state.setdefault("floor_locations",{})[key] = state["location"]
+        resolution.state = GameState.model_validate(state).model_dump()
+        cmd = dict(type="introduce_item",item=key)
+        changes = describe_changes(before,resolution.state)
+        message = f"Established {item.name} ({item.placement})."
+        resolution.outcomes.append(dict(status="applied",command=cmd,success=True,message=message,
+            changes=changes,relationships=transitions(before,resolution.state,world)))
+        resolution.events.append(dict(command=cmd,before=before,after=copy.deepcopy(resolution.state),
+                                      changes=changes,message=message,rules_version=RULES_VERSION))
 
 
 def resolve_action(state, text, world):
@@ -330,6 +462,41 @@ def resolve_action(state, text, world):
         return resolve_commands(original, commands, world)
     except ValueError as exc:
         return Resolution(original, [{"status": "blocked", "rejected": True, "message": f"No changes applied: {exc}"}], [])
+
+
+def fulfill_social(chain, command, state, world):
+    """Try the accepted effect on a copy. Failure preserves willingness and attitude."""
+    actor = command["actor"]
+    request = command["request"]
+    item = item_key(request["item"])
+    npc = zone.present(world,state,actor)
+    trial = copy.deepcopy(state)
+    owner = trial["item_owners"].get(item)
+    source = "floor" if owner=="floor" or (not owner and item in world.get("_props",{})) else actor
+    transfer = dict(type="give",item=item,source=source,target=request["target"])
+
+    def attempt(node):
+        profile = zone.profile(npc,trial)
+        if profile["confined"] or not profile["within_reach"]:
+            raise ValueError("The handover is out of reach.")
+        if request["source"] and actors.resolve_name(request["source"],world,trial) not in (actor,source):
+            raise ValueError("That is not theirs to give.")
+        if not owner and source==actor:
+            prop = request["discovery"]
+            if not ordinary_find(item,prop) or not eligible(item,world,trial):
+                raise ValueError("The requested item is unavailable.")
+            trial["objects"][item] = prop_record(item,prop,trial,"social discovery")
+            trial["item_owners"][item] = actor
+        node["message"] = apply_command(trial,actors.canonical(transfer,world,trial),world)
+        GameState.model_validate(trial)
+        return node["message"]
+
+    try:
+        message = chain.run(transfer,attempt)
+    except ValueError:
+        return "unavailable", npc["name"]+" agrees to help, but cannot make the handover."
+    state.update(trial)
+    return "completed", message
 
 
 def resolve_root(chain, command, state, before, world, proposed, modifiers, action):
@@ -377,7 +544,12 @@ def resolve_root(chain, command, state, before, world, proposed, modifiers, acti
                 consequences()
         else:
             result=apply_command(state,command,world,modifiers=modifiers,action=action)
+            if isinstance(result,zone.SceneEvents):
+                node["events"] = result.events
+                result = result.receipt()
             message,assessment=result if isinstance(result,tuple) else (result,None)
+            if command["type"]=="social" and command.get("request"):
+                node["fulfillment"],message = fulfill_social(chain,command,state,world)
             consequences()
         node["message"]=message if command["type"]!="throw" else "Threw "+command["item"].replace("_"," ")+"."
         if assessment and command["type"]!="throw":
@@ -457,6 +629,10 @@ def resolve_commands(state, commands, world, proposals=None, modifiers=None, act
             outcome = {"status": "applied", "command": command, "message": message,
                        "action_number":index+1, "changes":changes, "relationships":links,
                        "success": True, "discretionary":message}
+            if "events" in chain.roots[-1]:
+                outcome["events"] = chain.roots[-1]["events"]
+            if "fulfillment" in chain.roots[-1]:
+                outcome["fulfillment"] = chain.roots[-1]["fulfillment"]
             if assessment:
                 # Contact can fail even while throwing, making noise or losing HP succeeds.
                 target = command["target"]

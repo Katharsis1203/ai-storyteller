@@ -18,6 +18,10 @@ The iron bar has resistance 6 minus 3 for corrosion. A pull scores 2 and fails. 
 
 Define the attached and detached descriptions together. The first draft has no accumulated structural wear or dice checks. See [discretion](discretion.md) and [consequences](consequences.md).
 
+## Ordinary scenery
+
+Room observations and saved objects use the same material thresholds. Glass starts at 1, ceramic at 2 and wood at 3. Large size adds one. Worn condition subtracts one and fragile condition subtracts two, with a minimum of one. Unknown materials have no assumed resistance. Saved fixtures keep their own rules.
+
 ## Regression check
 
 Run from the project root with the virtual environment active. The test lives in [test_app.py](../test_app.py).

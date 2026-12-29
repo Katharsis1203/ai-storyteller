@@ -34,6 +34,8 @@ def resolve_name(name, world, state=None):
 
 
 def canonical(command, world, state=None):
+    if command["type"] == "give" and command.get("source") not in (None,"player","floor"):
+        command = {**command,"source":resolve_name(command["source"],world,state)}
     key = {"social":"actor", "give":"target", "throw":"target", "apply_force":"target"}.get(command["type"])
     if key and command.get(key):
         return {**command, key:resolve_name(command[key], world, state)}

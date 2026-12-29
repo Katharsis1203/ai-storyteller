@@ -2,11 +2,13 @@
 import json
 import re
 import zone
+import experience
 from actors import condition
 from dataclasses import dataclass, field
 
 
 def install(db):
+    experience.install(db)
     for layer, scope, reference in (
         ("world", "world_id", ""),
         ("game", "game_id", "REFERENCES games(id) ON DELETE CASCADE"),
@@ -269,6 +271,8 @@ class Registry:
                               if k in props and k != "author_only_secret"}
         if "_zone" in world:
             room["description"]=zone.description(state,{**world,"npcs":npcs,"features":features})
+        if "_zone" in world and here == self.world_id and npcs:
+            world = {**world, "opening":room["description"]}
         if "_zone" in world and here!=self.world_id:
             world = {**world, "layout":room["name"], "opening":room["description"],
                      "rules":["Stay in the resolved room. Only resolved moves change location. Respect guard disposition, inventory and the current room description."]}

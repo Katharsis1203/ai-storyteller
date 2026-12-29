@@ -51,6 +51,40 @@ class StorytellerTests(unittest.TestCase):
     def reply(self, content=None, status=200):
         return httpx.Response(status, request=httpx.Request('POST','https://api.groq.com/openai/v1/chat/completions'), json={"id":"fixture","usage":{"total_tokens":42},"choices":[{"finish_reason":"stop","message":{"content":json.dumps(content or {"narration":"Fixture narration.","summary":"Fixture memory."})}}]})
 
+    def test_playtest_retries_only_throttled_stage(self):
+        self.assertIn("Prompt queue",self.client.get("/playtest").text)
+        self.assertIn('/playtest',self.client.get("/").text)
+        text = "I buy one meal at the counter."
+        action = dict(label="Buy meal",evidence=text,classification="explicit",explanation="Order food",
+                      command=dict(type="buy",product="meal",quantity=1))
+        cooldown = self.reply(status=429)
+        cooldown.headers["retry-after"]="3"
+        with patch.dict(os.environ,STORYTELLER_MODE="groq",GROQ_API_KEY="test-only"), patch.object(
+                engine.httpx,"post",side_effect=[self.reply(dict(actions=[action])),cooldown,self.reply()]) as post, patch.object(
+                engine.time,"sleep") as sleep:
+            url = "/api/games/"+self.game["id"]+"/turn"
+            request = dict(action=text,revision=0,playtest=True,request_id="playtest-duplicate")
+            response = self.client.post(url,json=request)
+            self.assertEqual(response.status_code,200,response.text[:150])
+            self.assertEqual(response.json()["revision"],1)
+            self.assertEqual(self.client.post(url,json=request).json()["revision"],1)
+            self.assertEqual(post.call_count,3)
+            self.assertEqual(post.call_args_list[1].kwargs["json"],post.call_args_list[2].kwargs["json"])
+            sleep.assert_called_once_with(4)
+
+    def test_playtest_limits(self):
+        self.assertEqual(engine.playtest_delay(httpx.Response(429,text="Please try again in 1.4025s.")),2.4025)
+        self.assertIsNone(engine.playtest_delay(httpx.Response(429,text="tokens per day",headers={"retry-after":"3"})))
+        self.assertIsNone(engine.playtest_delay(httpx.Response(429,headers={"retry-after":"999"})))
+        with patch.dict(os.environ,STORYTELLER_MODE="groq",GROQ_API_KEY="test-only"), patch.object(
+                engine.httpx,"post",return_value=httpx.Response(429,text="tokens per minute",
+                request=httpx.Request("POST","https://example.invalid"))) as post, patch.object(engine.time,"sleep"):
+            response = self.client.post("/api/games/"+self.game["id"]+"/turn",
+                                        json=dict(action="/wait",revision=0,playtest=True))
+            self.assertEqual(response.status_code,502)
+            self.assertEqual(post.call_count,3)
+            self.assertEqual(self.current()["revision"],0)
+
     def test_initial_state_has_consistent_ownership(self):
         state = self.game['state']
         self.assertEqual(state['health'],100)
@@ -239,7 +273,7 @@ class StorytellerTests(unittest.TestCase):
         self.assertEqual(response.json()['state'],self.game['state'])
         self.assertEqual(post.call_count,1)
         facts=json.loads(post.call_args.kwargs['json']['messages'][-2]['content'].split('\n',1)[1])
-        self.assertEqual(facts['state_after'],self.game['state'])
+        self.assertEqual(facts['continuity'],self.game['state'])
         self.assertEqual(facts['action_outcomes'][0]['status'],'applied')
 
     def test_empty_cell_start_and_legacy_save(self):
@@ -281,7 +315,7 @@ class StorytellerTests(unittest.TestCase):
         self.assertEqual(chat[-1], {'role':'user','content':memory})
         self.assertEqual(json.dumps(chat).count(memory), 1)
         facts = json.loads(chat[-2]['content'].split('\n',1)[1])
-        self.assertEqual(facts['resolved_changes'], {})
+        self.assertFalse(any(o.get('changes') for o in facts['action_outcomes']))
         self.assertNotIn('previous_turn_already_applied', facts)
         self.assertEqual(self.turn('/wait').status_code, 200)
         export = self.client.get(f"/api/games/{self.game['id']}/backlog.txt")
@@ -466,9 +500,11 @@ class InterpreterTests(unittest.TestCase):
         self.assertIn("BEFORE", messages[1]["content"])
         self.assertIn("corrosion", world["features"]["rusted_bar"]["condition"])
         facts = json.loads(messages[-2]["content"].split("\n", 1)[1])
-        self.assertNotIn("rusted_bar", facts["state_before"]["item_owners"])
+        ownership = facts["action_outcomes"][0]["changes"]["item_owners"]["rusted_bar"]
+        self.assertIsNone(ownership["before"])
         self.assertIn("breaks free", facts["action_outcomes"][0]["message"])
-        self.assertEqual(facts["state_after"]["item_owners"]["rusted_bar"], "floor")
+        self.assertEqual(ownership["after"], "floor")
+        self.assertNotIn("rusted_bar",facts["continuity"]["item_owners"])
         self.assertEqual(json.dumps(messages).count("breaks free"), 1)
 
         with patch.dict(os.environ, STORYTELLER_MODE="groq", GROQ_API_KEY="test-only"), patch.object(
@@ -1101,7 +1137,7 @@ class InterpreterTests(unittest.TestCase):
             outcome=facts['action_outcomes'][0]
             self.assertEqual(outcome['status'],'narrative_only')
             self.assertEqual(bool(outcome['unresolved_effects']),kind=='unsupported')
-            self.assertEqual(facts['resolved_changes'],{})
+            self.assertFalse(any(o.get('changes') for o in facts['action_outcomes']))
 
     def test_unsupported_action_is_not_silently_dropped_from_batch(self):
         action='I order two beers and attack the messenger'

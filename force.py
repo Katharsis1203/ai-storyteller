@@ -5,7 +5,7 @@ import zone
 from model_input import OptionalEntries
 from relationships import place_on_floor
 from modifiers import review_force
-from objects import MATERIAL_WORDS, BREAKABLE, break_object, described_surface
+from objects import MATERIAL_WORDS, break_object, described_surface
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,7 +21,7 @@ class SurfaceHint(BaseModel):
     """An interpreter comparison with a quoted description, never a state patch."""
     model_config = ConfigDict(extra="forbid", strict=True)
     quote: str = Field(min_length=3, max_length=180)
-    material: Literal["wood","masonry","iron","stone"]
+    material: Literal["wood","masonry","iron","stone","ceramic","glass"]
 
 
 class ForceCommand(BaseModel):
@@ -35,7 +35,7 @@ class ForceCommand(BaseModel):
     discretionary: OptionalEntries[Circumstance] = Field(default_factory=list, max_length=6)
 
 
-RESISTANCE = {"wood": 3, "brick": 4, "iron": 6, "stone": 7}
+RESISTANCE = {"ceramic": 2, "glass": 1, "wood": 3, "brick": 4, "iron": 6, "stone": 7}
 WEAKNESS = {"sound": 0, "loose": 2, "severely_corroded": 3, "partly_withdrawn": 4}
 EFFORT = {"pull": 2, "push": 2, "bend": 2, "strike": 2, "charge": 3}
 THROW_FORCE = {"normal": 2, "maximum": 3}
@@ -57,7 +57,7 @@ def surface_profile(command, world, state):
     if record:
         if record["location"]!=state["location"] or record["condition"]!="intact":
             return None
-        return record["material"], "saved object"
+        return (record["material"], "saved object") if record["material"] in RESISTANCE else None
     return described_surface(command,world,state)
 
 
@@ -103,10 +103,19 @@ def resolve_force(state, command, world, *, inherited_force=None, modifiers=(), 
         return message, assessment
     profile = surface_profile(command, world, state)
     if profile:
+        if profile[0] not in RESISTANCE:
+            raise ValueError("You cannot judge how much force that material will withstand.")
         fixture = {"material":profile[0], "condition":"sound", "methods":EFFORT}
     if not fixture or method not in fixture["methods"]:
         raise ValueError("You find nothing there that you can move that way.")
     threshold = max(1, RESISTANCE[fixture["material"]] - WEAKNESS[fixture["condition"]])
+    prop = world.get("_props",{}).get(target)
+    if profile and profile[1]=="saved object":
+        props = state["objects"][target].get("properties",{})
+        prop = dict(size=props.get("size","small"),condition=props.get("initial_condition","sound"))
+    if profile and prop:
+        threshold = max(1,threshold + int(prop["size"]=="large")
+                        - {"worn":1,"fragile":2}.get(prop["condition"],0))
     bonus = 0
     notes = []
     for entry in command["discretionary"]:
@@ -146,12 +155,12 @@ def resolve_force(state, command, world, *, inherited_force=None, modifiers=(), 
         material,source = profile
         notes.append(f"{material} resistance from {source}")
         name = target.replace("_"," ")
-        if score>=threshold and target in BREAKABLE and method in {"charge","strike","bend"}:
+        if score>=threshold and source in ("recent narration","scene","saved object","soft object") and method in {"charge","strike","bend"}:
             result=break_object(state,target,material,source,world)
         else:
             result=f"The {name} holds firm. No lasting damage."
         held=state["objects"].get(tool)
-        if not projectile and held and method=="strike" and RESISTANCE[material]>RESISTANCE[held["material"]] and score>=RESISTANCE[held["material"]]:
+        if not projectile and held and held["material"] in RESISTANCE and method=="strike" and RESISTANCE[material]>RESISTANCE[held["material"]] and score>=RESISTANCE[held["material"]]:
             result+=" "+break_object(state,tool,held["material"],held["source"])
     elif score >= threshold:
         place_on_floor(state, target)
@@ -194,7 +203,7 @@ def resolve_throw(state, command, world, chain, contact, force):
             def check_projectile(child):
                 force=chain.inherit("force")
                 obj=state["objects"].get(item)
-                if obj and assessment["source"] != "actor" and RESISTANCE[assessment["material"]]>RESISTANCE[obj["material"]] and force>=RESISTANCE[obj["material"]]:
+                if obj and obj["material"] in RESISTANCE and assessment["source"] != "actor" and RESISTANCE[assessment["material"]]>RESISTANCE[obj["material"]] and force>=RESISTANCE[obj["material"]]:
                     child["message"]=break_object(state,item,obj["material"],obj["source"])
                     return " "+child["message"]
                 child["message"]="Projectile remains intact."

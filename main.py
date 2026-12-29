@@ -19,8 +19,12 @@ from rules import Resolution, RULES_VERSION, CATALOG, INJURIES, INJURY_GUIDE, RE
 from interpreter import INTERPRETER_PROMPT, interpret_action, stage
 from diagnostics import APP_VERSION, readable_attempt, redact, utc_now
 from perception import known_features, explored
-from memory import Memory, WINDOW
+from memory import Memory, WINDOW, scene_history
 import zone
+import experience
+import situation
+from objects import reserved, player_claims, proposed_items, item_key, enforce_ownership
+from rules import promote_items
 from registry import Registry, import_world, install
 from chains import tree_lines
 
@@ -87,6 +91,7 @@ async def lifespan(app):
             db.execute("ALTER TABLE turn_changes ADD COLUMN outcomes TEXT NOT NULL DEFAULT '[]'")
         db.execute("BEGIN IMMEDIATE")
         install(db)
+        situation.install(db)
         for world_id, definition in WORLDS.items():
             if world_id == definition["initial_state"]["location"]:
                 import_world(db, world_id, definition)
@@ -124,7 +129,15 @@ class TurnRequest(BaseModel):
     action: str = Field(min_length=1, max_length=2000)
     revision: int = Field(ge=0)
     intent: Literal["story", "inspect"] = "story"
+    playtest: bool = False
     request_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,80}$")
+
+
+def reaction_options(db, game_id, world, state):
+    records = db.execute("SELECT action,outcomes FROM turn_changes WHERE game_id=? ORDER BY revision DESC LIMIT 3",
+                         (game_id,)).fetchall()
+    return zone.reaction_options([dict(action=r["action"],outcomes=json.loads(r["outcomes"]))
+                                  for r in records],world,state)
 
 
 def read_game(game_id):
@@ -137,6 +150,7 @@ def read_game(game_id):
         if room_world and "_zone" in room_world:
             room_world = Registry(db,room_world["initial_state"]["location"],game_id).get_relevant_context(
                 room_world,state,"")
+        reactions = reaction_options(db,game_id,room_world,state)
         messages = [dict(r) for r in db.execute("SELECT role,content FROM messages WHERE game_id=? ORDER BY id", (game_id,))]
         records = db.execute("SELECT revision,action,changes,outcomes FROM turn_changes WHERE game_id=? ORDER BY revision", (game_id,)).fetchall()
         attempts = [json.loads(r['data']) for r in db.execute('SELECT data FROM debug_attempts WHERE game_id=? ORDER BY started_at,rowid',(game_id,))]
@@ -155,6 +169,7 @@ def read_game(game_id):
     surroundings = zone.surroundings(state,known,room_world)
     shortcuts = [{"action":s["action"],"label":s["label"]} for s in zone.shortcuts(state, room_world)]
     result = {"shortcuts":shortcuts,"surroundings":surroundings, "item_names": {k:names[k] for k in state["inventory"] if k in names}, "id": game["id"], "revision": game["revision"], "state": state, "summary": game["summary"], "messages": messages, "last_changes": last_changes, "change_log": change_log, "mode": mode(), "app_version": APP_VERSION,'pending_action':proposal,'backlog':[readable_attempt(a) for a in attempts]}
+    result["reactions"] = [] if pending else [c["intent"] for c in reactions]
     return IdentityView(WORLDS[state["location"]], state).project(result)
 
 
@@ -193,6 +208,11 @@ def index():
     return FileResponse(ROOT / "web" / "index.html")
 
 
+@app.get("/playtest")
+def playtest():
+    return FileResponse(ROOT / "web" / "playtest.html")
+
+
 @app.get("/api/world")
 def public_world():
     # Private NPC notes and the key never go to the browser.
@@ -208,8 +228,10 @@ def create_game(start: Literal["normal", "devoted"] = "normal"):
         preset = WORLD.get("_starts", {}).get(start)
         if not preset:
             raise HTTPException(400, "That start is unavailable in this world.")
-        state = upgrade_state({**state, "relationships":preset["relationships"]})
-        opening += "\n\n" + preset["opening"]
+        state = upgrade_state({**state, **{k:preset[k] for k in ("relationships","actor_locations") if k in preset}})
+        opening = preset.get("opening_override", opening)
+        if preset.get("opening"):
+            opening += "\n\n" + preset["opening"]
     with closing(database()) as db, db:
         db.execute("INSERT INTO games(id,state) VALUES (?,?)", (game_id, json.dumps(state)))
         Registry(db, WORLD["initial_state"]["location"], game_id).sync(state)
@@ -289,9 +311,12 @@ def turn_context(game_id):
             raise HTTPException(409,"This save uses an earlier map. Start a new game.")
         recent = db.execute("SELECT role,content FROM messages WHERE game_id=? ORDER BY id DESC LIMIT ?",
                             (game_id,WINDOW)).fetchall()
+        scene_turns = db.execute("""SELECT outcomes FROM turn_changes WHERE game_id=?
+            ORDER BY revision DESC LIMIT ?""", (game_id, WINDOW//2)).fetchall()
         discoveries = db.execute("""SELECT outcomes FROM turn_changes
                                     WHERE game_id=? AND instr(outcomes,'"discoveries"')>0""",(game_id,))
         return {"state":state, "revision":row["revision"], "summary":row["summary"],
+                "scene_turns":[json.loads(r["outcomes"]) for r in scene_turns],
                 "messages":[dict(m) for m in reversed(recent)],
                 "change_log":[{"outcomes":json.loads(r["outcomes"])} for r in discoveries]}
 
@@ -299,7 +324,7 @@ def turn_context(game_id):
 def run_turn(game_id, request, confirmed=None):
     game = read_game(game_id) if request.intent=="inspect" or is_inspection(request.action) else turn_context(game_id)
     started = time.monotonic()
-    trace = {}
+    trace = {"playtest":True} if request.playtest else {}
     inspect = confirmed is None and (request.intent == "inspect" or is_inspection(request.action))
     if not inspect and confirmed is None and reserve_request(game_id, request):
         return {**read_game(game_id), "request_replayed": True}
@@ -349,6 +374,7 @@ def run_turn(game_id, request, confirmed=None):
             stage(trace,'Read-only stats inspection',reply)
             finish('inspection_complete')
             return {**read_game(game_id),'inspection_reply':reply}
+        known = known_features(game)
         here = game["state"]["location"]
         with closing(database()) as db:
             db.execute("BEGIN")
@@ -356,9 +382,27 @@ def run_turn(game_id, request, confirmed=None):
                 raise HTTPException(409,"This save changed. Reload before continuing.")
             scene = Registry(db, WORLDS[here]["initial_state"]["location"], game_id).get_relevant_context(
                 WORLDS[here], game["state"], request.action)
-        known=known_features(game)
+            if request.action.lower().startswith("/reaction "):
+                game["reactions"] = reaction_options(db,game_id,scene,game["state"])
+            scene["_situation"] = situation.recall(db,game_id,situation.scope(scene,game["state"],known),action=request.action)
+            if not confirmed and mode() == "groq":
+                scene["_views"] = {n["id"]:view for n in scene.get("npcs", []) if n.get("agency")
+                    and (view := experience.recall(db, game_id, n["id"]))}
         memory=Memory(scene,game["state"],known,game["messages"])
-        physics_world={**scene,'_recent_narration':memory.narration,
+        if scene.get("_situation"):
+            scene["_situation"] = [s for s in scene["_situation"] if memory.consistent_with_backend(s["detail"])]
+        scene["_props"] = {item_key(s["prop"]["name"]):s["prop"] for s in scene.get("_situation", [])
+                           if "prop" in s}
+        scene["_reserved_items"] = reserved(WORLDS[here])
+        scene["_player_claims"] = player_claims(memory.history)
+        local_prose = []
+        for text, outcomes in zip(reversed(memory.narration),game.get("scene_turns", [])):
+            if any(o.get("command",{}).get("type")=="move" for o in outcomes):
+                break
+            if not any(o["status"]=="blocked" for o in outcomes):
+                local_prose.append(text)
+        scene["_local_prose"] = local_prose[::-1]
+        physics_world={**scene,'_recent_narration':local_prose[::-1],
                        '_player_introduced':memory.introduced,'_facts':memory.facts}
         trace["memory_sources"]=memory.sources
         if confirmed:
@@ -383,7 +427,11 @@ def run_turn(game_id, request, confirmed=None):
         else:
             resolution=resolve_commands(game['state'],decision['commands'],physics_world,decision.get('consequence_proposals'),
                                         decision.get('modifier_proposals'),request.action)
-        if not decision.get('unmodelled') and not any(o['status']=='blocked' for o in resolution.outcomes):
+        if decision.get("source") == "story direction" and resolution.events:
+            outcome = resolution.outcomes[0]
+            outcome["message"] = outcome["discretionary"] = outcome["command"]["intent"]
+            resolution.events[0]["message"] = outcome["message"]
+        elif not decision.get('unmodelled') and not any(o['status']=='blocked' for o in resolution.outcomes):
             discoveries=explored(scene,request.action,decision.get("discoveries", ()))
             discoveries.update(e['command']['target'] for e in resolution.events
                                if e['command']['type'] in ('apply_force','pickup','throw')
@@ -456,7 +504,10 @@ def run_turn(game_id, request, confirmed=None):
         stage(trace,'6. Resolve backend effects','The rules calculated the following changes. They remain provisional until narration and the save succeed.',items=[o['message'] for o in resolution.outcomes],data=describe_changes(game['state'],resolution.state))
         save_attempt(attempt)
         starting_scene = scene
+        if mode() == "groq" and scene.get("npcs"):
+            starting_scene = {**scene, "_scene_history":scene_history(memory.history,game.get("scene_turns", []))}
         destination = resolution.state["location"]
+        visible = known | {k for o in resolution.outcomes for k in o.get("discoveries", [])}
         if destination != here or ("_zone" in scene and resolution.state!=game["state"]):
             with closing(database()) as db:
                 scene = Registry(db,WORLDS[destination]["initial_state"]["location"],game_id).get_relevant_context(
@@ -464,18 +515,68 @@ def run_turn(game_id, request, confirmed=None):
         if destination != here:
             resolution.outcomes[-1]["message"] += " " + scene["locations"][destination]["description"]
             resolution.outcomes[-1]["discretionary"] = resolution.outcomes[-1]["message"]
+        view = IdentityView(WORLDS[destination], resolution.state)
+        aliases = {}
+        if mode() == "groq" and not any(o["status"]=="blocked" for o in resolution.outcomes):
+            entities = situation.scope(scene,resolution.state,visible)
+            aliases = {view.text(k):k for k in sorted(entities)}
+            if "_situation" not in scene or visible != known or resolution.state != game["state"]:
+                with closing(database()) as db:
+                    scene["_situation"] = situation.recall(db,game_id,entities)
+            scene["_situation"] = [s for s in scene["_situation"] if "prop" not in s or
+                                    item_key(s["prop"]["name"]) not in resolution.state["objects"]]
+            scene["_situation_entities"] = sorted(entities)
         result=generate_turn(game['state'],game['summary'],request.action,trace=trace,resolution=resolution,known=known,history=memory.history,scene=scene,starting_scene=starting_scene)
+        if result.scene_note and resolution.outcomes:
+            resolution.outcomes[-1]["scene_note"] = result.scene_note
+        if result.challenge_status and resolution.outcomes:
+            resolution.outcomes[-1]["challenge_status"] = result.challenge_status
+        if result.replies:
+            resolution.outcomes[-1]['replies'] = result.replies
+        # A resolved exchange has one author of mechanical effects. Prose cannot retry it.
+        proposed = [] if any(map(zone.decided,resolution.outcomes)) else proposed_items(result,aliases)
+        if proposed:
+            count = len(resolution.events)
+            for item in proposed:
+                if item.recipient:
+                    item.recipient = aliases.get(item.recipient,item.recipient)
+            promote_items(resolution,proposed,result.narration,WORLDS[destination])
+            stage(trace,"Item promotion",f"{len(resolution.events)-count} new items established.",
+                  items=[e["message"] for e in resolution.events[count:]])
         new_state=resolution.state
+        if new_state["objects"]:
+            labels = {n["id"]:view.text(n["name"]) for n in scene.get("npcs",[])}
+            for field,limit in (("narration",8000),("summary",1800)):
+                old = getattr(result,field)
+                checked = enforce_ownership(old,new_state,labels)
+                if checked != old:
+                    trace["continuity_fallback"] = "Restored saved object ownership or condition."
+                    setattr(result,field,checked[:limit])
+        trace["resolved_state"] = new_state
         changes=describe_changes(game['state'],new_state)
         trace['final_narration']=result.narration
         trace['resolved_changes']=changes
-        stage(trace,'7. Narration received','The narrator described the backend result; it was not permitted to return state changes.',data={'narration':result.narration,'summary':result.summary})
+        stage(trace,'7. Narration received','The narrator described the result. The backend checked any proposed new items.',data={'narration':result.narration,'summary':result.summary})
         with closing(database()) as db, db:
             updated=db.execute('UPDATE games SET state=?,summary=?,revision=revision+1 WHERE id=? AND revision=?',(json.dumps(new_state),result.summary,game_id,request.revision))
             if updated.rowcount!=1: raise HTTPException(409,'Another turn finished first. Reload before continuing.')
             Registry(db, WORLDS[here]["initial_state"]["location"], game_id).sync(new_state, game["state"])
             db.executemany('INSERT INTO messages(game_id,role,content) VALUES (?,?,?)',[(game_id,'user',request.action),(game_id,'assistant',result.narration)])
             db.execute('INSERT INTO turn_changes(game_id,revision,action,changes,outcomes) VALUES (?,?,?,?,?)',(game_id,request.revision+1,request.action,json.dumps(changes),json.dumps(resolution.outcomes)))
+            promoted = set(new_state["objects"]) - set(game["state"]["objects"])
+            situation.retire_props(db,game_id,here,promoted)
+            if aliases and proposed and not any(o["status"]=="blocked" for o in resolution.outcomes):
+                remaining = situation.UPDATE_LIMIT - len(result.situation_updates)
+                incidental = situation.incidental_updates(proposed,result.narration,view.text(destination))
+                result.situation_updates.extend(list(incidental)[:remaining])
+            if aliases and result.situation_updates:
+                scene["_reserved_items"] = reserved(WORLDS[destination])
+                count = situation.apply(db,game_id,request.revision+1,result.situation_updates,
+                                        scene["_situation"],
+                                        aliases,scene,visible,view,new_state,result.narration)
+                stage(trace,"Situation memory",f"{count} temporary narrative updates saved.",
+                      data=view.project(situation.recall(db,game_id,set(aliases.values()))))
+            experience.commit_encounters(db, game_id, request.revision+1, starting_scene, resolution, decision, result.reflections)
             event_request=request.request_id or attempt['id']
             for index,event in enumerate(resolution.events):
                 data={**event,'id':f'{game_id}:{event_request}:{index}','revision':request.revision+1,'request_id':event_request,'sequence':index}

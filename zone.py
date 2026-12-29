@@ -1,10 +1,12 @@
 """Local routes, mechanism requirements and bounded decisions by present actors."""
 import re
+from dataclasses import dataclass
+from objects import Prop
 from actors import able, health, condition
 from relationships import placement
 from identity import acquainted
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class SceneCommand(BaseModel):
@@ -14,18 +16,57 @@ class SceneCommand(BaseModel):
     tool: str | None = Field(default=None,min_length=1,max_length=80)
 
 
+class SocialEffect(BaseModel):
+    """A proposed consequence of the actor's choice. The backend binds the giver."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    type: Literal["give"]
+    item: str = Field(min_length=1,max_length=100)
+    target: str = Field(default="player",min_length=1,max_length=100)
+    source: str | None = Field(default=None,min_length=1,max_length=100)
+    discovery: Prop | None = None
+
+
 class SocialCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     type: Literal["social"]
     actor: str = Field(min_length=1,max_length=80)
     attitude: Literal["unchanged","hostile","calm"] = "unchanged"
-    response: Literal["express","introduce","speak","refuse","permit","assist","strike"] = "express"
+    response: Literal["express","speak","refuse","permit","assist","strike"] = "express"
+    disclosures: list[Literal["name"]] = Field(default_factory=list,max_length=1)
+    decision: Literal["accepted","refused","counteroffer"] | None = None
+    request: SocialEffect | None = None
     player_intent: str | None = Field(default=None,min_length=1,max_length=250)
     intent: str | None = Field(default=None,min_length=1,max_length=250)
     discretionary: str | None = Field(default=None,min_length=1,max_length=400)
     subject: str | None = Field(default=None,min_length=1,max_length=100)
     tool: str | None = Field(default=None,max_length=80)
     reason: str | None = Field(default=None,min_length=1,max_length=220)
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_introduction(cls, data):
+        if isinstance(data,dict) and data.get("response")=="introduce":
+            return {**data,"response":"speak","disclosures":["name"]}
+        return data
+
+    @model_validator(mode="after")
+    def resolve_choice(self):
+        # Legacy response verbs carry a choice. An explicit negative choice never grants access.
+        if self.response=="refuse":
+            self.decision="refused"
+        elif self.response in ("permit","assist"):
+            self.decision = self.decision or "accepted"
+            if self.request or self.decision!="accepted":
+                self.response="express"
+        elif self.response=="speak" and self.decision:
+            self.response="express"
+        elif self.response=="strike":
+            self.decision=None
+        if self.response=="strike" or self.decision=="refused":
+            self.disclosures=[]
+        if self.request and (self.response!="express" or self.decision!="accepted"):
+            self.request=None
+        return self
 
 
 def config(world, here):
@@ -88,8 +129,16 @@ def passable(flags, barrier):
 
 def options(state, world):
     mechanisms = config(world,state["location"]).get("mechanisms",{})
-    return {key:spec["name"] for key,spec in mechanisms.items()
-            if eligible(state, spec) and (spec.get("repeatable") or not state["flags"].get(spec["flag"]))}
+    options = {}
+    for key,spec in mechanisms.items():
+        if not eligible(state,spec):
+            continue
+        if spec.get("repeatable") or not state["flags"].get(spec["flag"]):
+            options[key] = spec["name"]
+        elif spec.get("already"):
+            # Recognize repeated requests without replaying the original event.
+            options[key] = spec["name"]+" ("+spec["already"]+")"
+    return options
 
 
 def parse(text,state,world,demo):
@@ -113,6 +162,113 @@ def parse(text,state,world,demo):
         return demo_response(text,state,world)
 
 
+def dialogue_options(value):
+    lines = []
+    for item in value if isinstance(value, list) else ():
+        if not isinstance(item, str):
+            continue
+        line = " ".join(item.split()).strip('"“”')
+        if 1 <= len(line) <= 72 and not any(c in line for c in '/{}<>"“”') and line not in lines:
+            lines.append(line)
+        if len(lines) == 2:
+            break
+    return lines
+
+
+def reaction_actor(outcomes, world, state):
+    cmd = next((o["command"] for o in reversed(outcomes) if o.get("status") == "applied"
+                and o.get("command",{}).get("type") == "social"), None)
+    if not cmd or cmd["response"] == "strike":
+        return None
+    return next((npc for npc in actors(world, state)
+                 if npc["id"] == cmd["actor"] and able(npc, state)), None)
+
+
+def challenge_status(summary):
+    """Fallback for a missing optional status when the summary states a decision."""
+    if not re.search(r"\b(?:challenge|contest|competition|duel)\b", summary, re.I):
+        return None
+    if re.search(r"\b(?:responded|replied|answered) with (?:a |an )?(?:[\w'-]+ ){0,2}acceptance\b", summary, re.I):
+        return "accepted"
+    match = re.search(r"\b(accepts?|accepted|declines?|declined|finished|completed)\s+"
+                      r"(?:the |a |an |your |his |her )?(?:[\w'-]+ ){0,3}(?:challenge|contest|competition|duel)\b",
+                      summary, re.I)
+    if match:
+        verb = match[1].casefold()
+        if re.search(r"\b(?:not|never|might|could|would|will|to)\s+$", summary[:match.start()], re.I):
+            return None
+        if verb.startswith("accept"):
+            return "accepted"
+        return "declined" if verb.startswith("declin") else "finished"
+    return None
+
+
+def reaction_options(records, world, state):
+    """Newest turn first. Only the current scene can supply a direction."""
+    if not records or records[0]["action"].lower().startswith(("/force ", "/reaction ")):
+        return []
+    outcomes = records[0]["outcomes"]
+    npc = reaction_actor(outcomes, world, state)
+    if not npc or any(o.get("command",{}).get("type") == "move" for o in outcomes):
+        return []
+    name = npc["name"] if acquainted(npc,state) else npc.get("unknown_name","the stranger")
+    name = name[:1].upper()+name[1:]
+    challenge = False
+    for record in records:
+        if record["action"].lower().startswith(("/force ", "/reaction ")):
+            break
+        commands = [o.get("command",{}) for o in record["outcomes"]]
+        if any(c.get("type")=="move" for c in commands):
+            break
+        if any(c.get("actor")==npc["id"] for c in commands):
+            status = record["outcomes"][-1].get("challenge_status")
+            if status in ("accepted", "declined", "finished"):
+                return []
+            if status == "open":
+                challenge = True
+                break
+        if any(c.get("actor")==npc["id"] and re.search(
+                r"\b(challenge|contest|competition|duel)\b", c.get("player_intent") or record["action"], re.I)
+               for c in commands):
+            challenge = True
+            break
+    choices = [name + (" accepts the challenge." if challenge else " nods in agreement.")]
+    lines = dialogue_options(outcomes[-1].get("replies"))
+    defaults = ["What are the rules?", "You go first."] if challenge else ["Go on.", "Why should I?"]
+    for line in dict.fromkeys(lines + defaults):
+        choices.append(f"{name} says, “{line}”")
+    return [dict(type="social",actor=npc["id"],response="express",intent=s) for s in choices[:3]]
+
+
+def direction(text, state, world):
+    """Out-of-character direction for one visible, able participant."""
+    match = re.fullmatch(r"/force\s+(.+?)\s+to\s+(accept|decline)(?:\s+(?:the\s+)?"
+                         r"((?:[\w'-]+\s+){0,4}(?:challenge|contest|competition|invitation)))?[.!]?",
+                         text.strip(), re.I)
+    if not match:
+        raise ValueError("Use /force <actor> to accept or decline a challenge or invitation.")
+    label, choice, topic = match.groups()
+    if topic and len(topic)>100:
+        raise ValueError("Use a shorter name for the challenge.")
+    normalize = lambda value: value.strip().casefold().removeprefix("the ")
+    matches = []
+    for npc in actors(world,state):
+        names = [npc.get("unknown_name","the stranger"), *npc["agency"].get("names",[])]
+        if acquainted(npc,state):
+            names.extend([npc["id"],npc["name"]])
+        else:
+            names = [n for n in names if npc["id"].casefold() not in n.casefold().split()
+                     and n.casefold() != npc["name"].casefold()]
+        if any(normalize(label)==normalize(n) for n in names):
+            matches.append(npc)
+    if len(matches)!=1 or not able(matches[0],state):
+        raise ValueError("Choose one present, conscious participant by their known name or role.")
+    npc = matches[0]
+    subject = npc["name"] if acquainted(npc,state) else npc.get("unknown_name","the stranger")
+    line = subject[:1].upper()+subject[1:]+" "+choice.lower()+"s the "+(topic or "challenge")+"."
+    return dict(type="social",actor=npc["id"],response="express",intent=line)
+
+
 def demo_response(text,state,world):
     """Offline grammar only. Live encounters always go through interpretation."""
     candidates=list(actors(world,state))
@@ -124,7 +280,7 @@ def demo_response(text,state,world):
         reply = dict(type="social",actor=npc["id"],response="speak",reason="Offline conversation.")
         if (re.fullmatch(r"ask (?:the )?(?:"+aliases+r") (?:for )?(?:their|his|her|your) name",text)
                 or text in ("what is your name","what's your name","who are you")):
-            return dict(reply, response="introduce")
+            return dict(reply, disclosures=["name"])
         if re.fullmatch(r"(?:attack|punch|hit|strike) (?:the )?(?:"+aliases+r")",text):
             return dict(type="apply_force",target=npc["id"],method="strike")
         if re.fullmatch(r"(?:threaten|fight) (?:the )?(?:"+aliases+r")",text):
@@ -202,10 +358,17 @@ def scope_response(command, world, evidence):
             names.append(world.get("items", {}).get(subject, subject))
         if any(re.search(r"\b" + re.escape(name) + r"\b", evidence, re.I) for name in names):
             return command
-    if kind == "refuse":
-        return dict(command, subject=None)
-    # The private reason may contain unrevealed motives. Never copy it into prose.
-    return dict(command, response="express", attitude="unchanged", subject=None, tool=None)
+    # Preserve the conversation, but never change access for an unrelated topic.
+    return dict(command, response="express", attitude="unchanged", tool=None)
+
+
+def decided(outcome):
+    command = outcome.get("command",{})
+    return command.get("type")=="social" and bool(command.get("decision"))
+
+
+def decision_message(name,decision):
+    return name + {"accepted":" agrees.", "refused":" declines.", "counteroffer":" proposes different terms."}[decision]
 
 
 def social(state,command,world):
@@ -215,16 +378,14 @@ def social(state,command,world):
     name=npc["name"]
     if not able(npc, state):
         raise ValueError(name+" cannot respond right now.")
-    if response in ("express", "introduce"):
-        if command["tool"] or command["subject"]:
-            raise ValueError("The exchange goes no further. Nothing changes hands.")
-        if response == "introduce":
-            if command["attitude"] != "unchanged":
-                raise ValueError("The introduction trails off.")
-            state.setdefault("npc_state", {}).setdefault(npc["id"], {})["acquainted"] = True
+    if response=="express" and command["tool"]:
+        raise ValueError("The exchange goes no further. Nothing changes hands.")
+    if "name" in command.get("disclosures",[]):
+        state.setdefault("npc_state", {}).setdefault(npc["id"], {})["acquainted"] = True
+    if command["attitude"]=="unchanged" and response in ("express","speak"):
+        if "name" in command.get("disclosures",[]):
             return f'"My name is {name}."'
-        if command["attitude"] == "unchanged":
-            return name + " reacts to you."
+        return decision_message(name,command["decision"]) if command.get("decision") else name+" reacts to you."
     if command["attitude"]!="unchanged":
         flags[a["hostility"]]=command["attitude"]=="hostile"
     hostile=flags.get(a["hostility"])
@@ -233,6 +394,8 @@ def social(state,command,world):
             if a.get(field):
                 flags[a[field]]=False
     if response == "express":
+        if command.get("decision"):
+            return decision_message(name,command["decision"])
         return name + (" bristles at you." if hostile else " relaxes a little.")
     if response=="strike":
         tool=equipped(npc,state).get(command["tool"])
@@ -270,6 +433,15 @@ def social(state,command,world):
     return name+" responds without taking physical action."
 
 
+@dataclass
+class SceneEvents:
+    """Ordered public facts. The UI and offline mode need a readable receipt."""
+    events: list[dict]
+
+    def receipt(self):
+        return " ".join((e.get("subject","")+" "+e["result"]).strip()+"." for e in self.events)
+
+
 def resolve(state,command,world):
     here,flags=state["location"],state["flags"]
     if "_zone" not in world:
@@ -287,7 +459,8 @@ def resolve(state,command,world):
         if not passable(flags, barrier):
             raise ValueError(barrier["blocked"])
         state["location"]=key
-        return "You step into the "+key.replace("_"," ")+"."
+        return SceneEvents([dict(kind="travel",subject="You",result="enter the "+key.replace("_"," "),
+                                 origin=here,destination=key)])
     spec=local.get("mechanisms",{}).get(key)
     if not spec:
         raise ValueError("That mechanism is out of reach.")
@@ -295,7 +468,7 @@ def resolve(state,command,world):
     if not eligible(state, spec):
         raise ValueError(spec["missing"])
     if flags.get(spec["flag"]) and not spec.get("repeatable"):
-        return spec.get("already", "It is already open.")
+        return SceneEvents([dict(kind="unchanged",result=spec.get("already","It is already open.").rstrip("."))])
     if blocker := spec.get("blocked_by_relationship"):
         link = placement(state, world, blocker["object"])
         if link.get(blocker["relation"]) == blocker["target"]:
@@ -304,7 +477,7 @@ def resolve(state,command,world):
         raise ValueError(spec["missing"])
     if command.get("tool") and not spec.get("capability"):
         raise ValueError("That tool has no established use here.")
-    prefix=""
+    events=[]
     capability=spec.get("capability")
     if capability:
         selected=command.get("tool")
@@ -315,15 +488,21 @@ def resolve(state,command,world):
             raise ValueError(spec["blocked"])
         support = spec.get("support")
         if not selected and support and flags.get(support["when"]):
-            prefix = support["text"] + " "
+            events.append(dict(kind="support",result=support["text"].rstrip(".")))
         elif helper and not selected:
-            prefix=helper["name"]+" lends a hand. "
+            events.append(dict(kind="support",subject=helper["name"],result="lends a hand"))
         elif suitable:
-            prefix="You use the "+world["items"].get(selected or suitable[0],selected or suitable[0])+". "
+            tool=world["items"].get(selected or suitable[0],selected or suitable[0])
+            events.append(dict(kind="tool",subject="The "+tool,result="is used"))
         else:
             raise ValueError(spec["blocked"])
     flags[spec["flag"]]=True
-    return prefix+spec["success"]
+    if "events" in spec:
+        events.extend({"kind":"effect",**event} for event in spec["events"])
+    else:
+        # Older authored worlds supply a single success description.
+        events.append(dict(kind="effect",result=spec["success"].rstrip(".")))
+    return SceneEvents(events)
 
 
 def local_flags(state,world):
@@ -349,6 +528,10 @@ def surroundings(state,known,world):
         return []
     here=state["location"]
     notes=[world["locations"][here]["description"]]
+    for key, obj in state.get("objects",{}).items():
+        if obj["location"] == here and state["item_owners"].get(key) == "floor":
+            position = obj.get("properties",{}).get("position","on the floor")
+            notes.append(obj["name"].capitalize()+" is "+position+".")
     for key in sorted(known):
         feature=world.get("features",{}).get(key,{})
         if state["flags"].get("unlocked:" + key):

@@ -29,7 +29,7 @@ class FerryTests(unittest.TestCase):
         outcome = self.resolve(offer)
         self.assertTrue(outcome.outcomes[0]["success"])
         self.assertEqual(outcome.state,self.state)
-        for invalid in [dict(offer,actor="absent"),dict(offer,tool="oar"),dict(offer,subject="tension"),
+        for invalid in [dict(offer,actor="absent"),dict(offer,tool="oar"),
                         dict(offer,response="assist"),dict(offer,response="assist",subject="other")]:
             result = self.resolve(invalid)
             self.assertEqual(result.outcomes[0]["status"],"blocked")
@@ -47,6 +47,38 @@ class FerryTests(unittest.TestCase):
         self.state = angry.state
         calm = self.resolve(dict(challenge, attitude="calm"))
         self.assertEqual(calm.state["flags"], {"angry":False,"helping":False})
+
+    def test_social_decision_and_optional_effect(self):
+        offer = dict(type="social",actor="pilot",decision="accepted",subject="tension")
+        self.assertEqual(self.resolve(offer).state,self.state)
+        self.assertTrue(self.resolve(offer).outcomes[0]["success"])
+        gift = dict(type="give",item="spool",discovery=dict(name="spool",material="wood"))
+        offer.update(subject="spool",request=gift)
+        result = self.resolve(offer)
+        self.assertEqual(result.state["inventory"],["spool"],result.outcomes)
+        self.assertEqual(result.outcomes[0]["fulfillment"],"completed")
+        self.assertEqual(result.chains[0]["children"][0]["request"]["type"],"give")
+        self.assertEqual(self.resolve(offer,dict(type="pickup",target="moon")).state,self.state)
+        for choice in ("refused","counteroffer"):
+            self.assertEqual(self.resolve(dict(offer,decision=choice)).state,self.state)
+        refused = self.resolve(dict(offer,response="assist",decision="refused",subject="tension"))
+        self.assertEqual(refused.state,self.state)
+        self.assertEqual(refused.outcomes[0]["command"]["decision"],"refused")
+        self.assertFalse(refused.chains[0]["children"])
+        for key in ("grapple","oar","gold"):
+            failed = self.resolve(dict(offer,request=dict(type="give",item=key,discovery=dict(name=key))))
+            self.assertEqual(failed.state,self.state)
+            self.assertEqual(failed.outcomes[0]["fulfillment"],"unavailable")
+        self.world["_props"] = {"spool":dict(name="spool",material="iron",size="small",condition="worn")}
+        self.assertEqual(self.resolve(offer).state["objects"]["spool"]["material"],"iron")
+        self.state = self.resolve(offer).state
+        self.assertEqual(self.resolve(offer).outcomes[0]["fulfillment"],"unavailable")
+        self.state = self.resolve(dict(type="give",item="spool",target="pilot")).state
+        self.assertEqual(self.resolve(offer).state["inventory"],["spool"])
+        self.actor["agency"]["within_reach"] = False
+        failed = self.resolve(offer)
+        self.assertEqual(failed.outcomes[0]["fulfillment"],"unavailable")
+        self.assertEqual(failed.state,self.state)
 
     def test_actor_contact_limits_and_rollback(self):
         self.state.update(inventory=["grapple"],item_owners={"grapple":"player"})

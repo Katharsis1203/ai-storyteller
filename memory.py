@@ -3,7 +3,7 @@ import re
 
 import zone
 from actors import health, condition
-from objects import BREAKABLE, EXCLUDED, player_first_mentions
+from objects import EXCLUDED, player_first_mentions, inferred_subjects
 from relationships import placement
 from perception import clean_history, visible_world
 
@@ -35,10 +35,27 @@ def local_state(state, scene):
             "item_owners":{k:v for k,v in state["item_owners"].items() if k in relevant}}
 
 
+def scene_history(messages, recent):
+    """Recent committed prose, newest records first in recent, oldest first in output."""
+    prose = [m["content"] for m in messages if m["role"] == "assistant"]
+    notes = []
+    for text, outcomes in zip(reversed(prose), recent):
+        if any(o.get("command", {}).get("type") == "move" for o in outcomes):
+            break
+        if not text or any(o.get("status") == "blocked" for o in outcomes):
+            continue
+        # Keep openings (who acted) and endings (what they decided) on older saves.
+        note = outcomes[-1].get("scene_note") if outcomes else None
+        text = note or text
+        notes.append(text if len(text) <= 240 else text[:108] + " ... " + text[-125:])
+    return list(reversed(notes[:WINDOW // 2]))
+
+
 class Memory:
     def __init__(self, world, state, known, messages):
         self.history = [dict(role=m["role"], content=clean_history(m["content"], world, known))
-                        for m in messages[-WINDOW:]]
+                        for m in messages[-WINDOW:]
+                        if not (m["role"]=="user" and re.match(r"^/(?:force|reaction)\b",m["content"].strip(),re.I))]
         self.introduced = player_first_mentions(self.history)
         self.narration = [m["content"] for m in self.history if m["role"] == "assistant"]
         scene = visible_world(world, known | set(state["inventory"]))
@@ -81,8 +98,9 @@ class Memory:
             if key in state["inventory"]:
                 hard[key]["owner"] = "player"
 
-        if room.get("allow_loose_props", True):
-            subjects.update(BREAKABLE - self.introduced - set(world.get("features", {})))
+        inferred = inferred_subjects(" ".join(self.narration))
+        subjects.update(inferred - self.introduced - set(world.get("features", {}))
+                        - set(room.get("absent_scenery", ())))
         names = "|".join(re.escape(k.replace("_", " ")) for k in sorted(subjects))
         self.pattern = re.compile(
             rf"\b(?P<before>(?:(?:{WORDS})\s+){{0,3}})(?P<name>{names})s?\b"
@@ -113,6 +131,11 @@ class Memory:
                         prop = match["part"] + "_" + prop
                     value = "wood" if word in ("wooden", "oak", "pine") else word
                     yield key, prop, value
+
+    def consistent_with_backend(self, text):
+        """Known properties win even when older narrative language says otherwise."""
+        return all(self.sources.get(key, {}).get(prop) != "backend" or
+                   self.facts[key][prop] == value for key, prop, value in self.observations(text))
 
     def filter_summary(self, text):
         # A rolling summary cannot renew an expired observation.

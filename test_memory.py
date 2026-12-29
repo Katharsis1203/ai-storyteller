@@ -1,6 +1,6 @@
 import unittest
 
-from memory import Memory, WINDOW
+from memory import Memory, WINDOW, scene_history
 
 
 class MemoryTests(unittest.TestCase):
@@ -20,6 +20,14 @@ class MemoryTests(unittest.TestCase):
             {"role": "user" if line.startswith("I ") else "assistant", "content": line}
             for line in lines])
 
+    def test_scene_excerpts_stop_at_travel_and_skip_rejections(self):
+        messages = [dict(role="assistant",content=s) for s in
+                    ("Earlier exchange", "Arrive", "Private refusal", "He nods.")]
+        turns = [[{"status":"narrative_only"}], [{"status":"blocked"}],
+                 [{"command":{"type":"move"}}], [{"scene_note":"Old room"}]]
+        self.assertEqual(scene_history(messages,turns),["He nods."])
+        self.assertEqual(len(scene_history(messages*4,[[{}]]*16)),WINDOW//2)
+
     def test_merge_and_visibility(self):
         view = self.view("The wooden sword is dry. The cache is red. The guard is cold.",
                          "The sword is wet. The sword's grip is slippery. The wooden wall is cold.",
@@ -28,6 +36,8 @@ class MemoryTests(unittest.TestCase):
             "sword": dict(material="steel", enchanted=False, owner="player",
                           grip_texture="slippery", moisture="wet"),
             "wall": dict(material="stone", temperature="cold")})
+        self.assertFalse(view.consistent_with_backend("The wooden sword is wet."))
+        self.assertTrue(view.consistent_with_backend("The sword is dry."))
         self.assertEqual(view.sources["wall"], dict(material="backend", temperature="narration"))
 
     def test_expiry_and_saved_properties(self):
