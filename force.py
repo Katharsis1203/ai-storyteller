@@ -3,9 +3,9 @@ import re
 import actors
 import zone
 from model_input import OptionalEntries
-from relationships import place_on_floor
+from relationships import assign_item, place_on_floor
 from modifiers import review_force
-from objects import MATERIAL_WORDS, break_object, described_surface
+from objects import break_object, described_surface, material_family
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -57,7 +57,8 @@ def surface_profile(command, world, state):
     if record:
         if record["location"]!=state["location"] or record["condition"]!="intact":
             return None
-        return (record["material"], "saved object") if record["material"] in RESISTANCE else None
+        family = material_family(record["material"])
+        return (family, "saved object") if family in RESISTANCE else None
     return described_surface(command,world,state)
 
 
@@ -80,6 +81,18 @@ def features_for(world, state):
             feature = {**feature, "pickup_names": world["features"][key].get("pickup_names", [])}
         features[key] = feature
     return features
+
+
+def _break_on_contact(state, item, target_material, force):
+    """The same tool can make contact while held or in flight."""
+    obj = state["objects"].get(item)
+    if not obj or target_material not in RESISTANCE:
+        return ""
+    family = material_family(obj["material"])
+    if (family in RESISTANCE and RESISTANCE[target_material] > RESISTANCE[family]
+            and force >= RESISTANCE[family]):
+        return " " + break_object(state, item, family, obj["source"])
+    return ""
 
 
 def resolve_force(state, command, world, *, inherited_force=None, modifiers=(), action=""):
@@ -112,7 +125,7 @@ def resolve_force(state, command, world, *, inherited_force=None, modifiers=(), 
     prop = world.get("_props",{}).get(target)
     if profile and profile[1]=="saved object":
         props = state["objects"][target].get("properties",{})
-        prop = dict(size=props.get("size","small"),condition=props.get("initial_condition","sound"))
+        prop = dict(size=props.get("size","small"),condition=props.get("wear",props.get("initial_condition","sound")))
     if profile and prop:
         threshold = max(1,threshold + int(prop["size"]=="large")
                         - {"worn":1,"fragile":2}.get(prop["condition"],0))
@@ -159,9 +172,8 @@ def resolve_force(state, command, world, *, inherited_force=None, modifiers=(), 
             result=break_object(state,target,material,source,world)
         else:
             result=f"The {name} holds firm. No lasting damage."
-        held=state["objects"].get(tool)
-        if not projectile and held and held["material"] in RESISTANCE and method=="strike" and RESISTANCE[material]>RESISTANCE[held["material"]] and score>=RESISTANCE[held["material"]]:
-            result+=" "+break_object(state,tool,held["material"],held["source"])
+        if not projectile and method == "strike" and tool:
+            result += _break_on_contact(state, tool, material, score)
     elif score >= threshold:
         place_on_floor(state, target)
         result = fixture.get("on_detach") or feature.get("detached", {}).get("condition") or (
@@ -186,8 +198,7 @@ def resolve_throw(state, command, world, chain, contact, force):
     def release(node):
         if item not in state["inventory"] or state["item_owners"].get(item)!="player":
             raise ValueError("You are not holding that object.")
-        state["inventory"].remove(item)
-        state["item_owners"][item]="in_flight"
+        assign_item(state, item, "in_flight")
         node["message"]=f"Released {item.replace('_',' ')}."
     chain.run({"type":"release","item":item},release)
     chain.publish(force=force)
@@ -201,20 +212,16 @@ def resolve_throw(state, command, world, chain, contact, force):
             message,assessment=resolve_force(state,request,world,inherited_force=chain.inherit("force"))
             node.update(message=message,assessment=assessment)
             def check_projectile(child):
-                force=chain.inherit("force")
-                obj=state["objects"].get(item)
-                if obj and obj["material"] in RESISTANCE and assessment["source"] != "actor" and RESISTANCE[assessment["material"]]>RESISTANCE[obj["material"]] and force>=RESISTANCE[obj["material"]]:
-                    child["message"]=break_object(state,item,obj["material"],obj["source"])
-                    return " "+child["message"]
-                child["message"]="Projectile remains intact."
-                return ""
+                damage = _break_on_contact(state, item, assessment.get("material"), chain.inherit("force"))
+                child["message"] = damage.strip() or "Projectile remains intact."
+                return damage
             message+=chain.run({"type":"projectile_damage","item":item},check_projectile)
             contact()
             return message,assessment
         result,impact=chain.run(request,collide)
     if state["item_owners"].get(item)=="in_flight":
         def land(node):
-            state["item_owners"][item]="floor"
+            place_on_floor(state, item)
             name=world["items"].get(item,state["objects"].get(item,{}).get("name",item))
             node["message"]=f"The {name.lower()} lands on the floor."
             return node["message"]

@@ -51,6 +51,17 @@ class StorytellerTests(unittest.TestCase):
     def reply(self, content=None, status=200):
         return httpx.Response(status, request=httpx.Request('POST','https://api.groq.com/openai/v1/chat/completions'), json={"id":"fixture","usage":{"total_tokens":42},"choices":[{"finish_reason":"stop","message":{"content":json.dumps(content or {"narration":"Fixture narration.","summary":"Fixture memory."})}}]})
 
+    def test_reader_assets_are_served_for_game_and_playtest(self):
+        for page in ("/", "/playtest"):
+            self.assertIn("/assets/passages.js", self.client.get(page).text)
+        for name in ("game.js", "reader.css", "night.svg", "passages.js", "passages.css",
+                     "journal.js", "journal.css"):
+            with self.subTest(name=name):
+                response = self.client.get("/assets/" + name)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.content)
+        self.assertEqual(self.client.get("/assets/world.json").status_code, 404)
+
     def test_playtest_retries_only_throttled_stage(self):
         self.assertIn("Prompt queue",self.client.get("/playtest").text)
         self.assertIn('/playtest',self.client.get("/").text)
@@ -409,7 +420,7 @@ class StorytellerTests(unittest.TestCase):
         self.assertNotIn(key,response.text)
         self.assertIn('[REDACTED]',response.text)
         report=response.json()
-        self.assertEqual(report['application']['version'],'0.6.0')
+        self.assertEqual(report['application']['version'], main.APP_VERSION)
         self.assertEqual(report['application']['rules_version'],rules.RULES_VERSION)
         self.assertEqual(report['state_events'][0]['command']['type'],'buy')
         self.assertEqual(len(report['attempts'][0]['trace']['calls']),1)

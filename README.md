@@ -1,10 +1,25 @@
-# AI Storyteller 0.6.0
+# AI Storyteller 0.7.0
+
+## Start on Windows
+
+After [first installation](#first-installation), double-click **Start.cmd** in this folder or run `.\Start.cmd` in the VS Code terminal. Wait for **Application startup complete** and keep that window open. Press **Ctrl+C** there to stop the server.
+
+- Game — http://127.0.0.1:8000/
+- Playtest — http://127.0.0.1:8000/playtest
+
+See the [architecture review and measurements](docs/overhaul.md) for the 0.7.0 changes.
 
 A local text RPG with a Python rules engine, SQLite saves and optional Groq narration. Requires Python 3.11 or newer.
 
 **[Developer handbook](docs/README.md)** covers the development and behaviour of each system, with examples, source links and regression tests. For setup, see [First installation](#first-installation) or [Update an existing installation](#update-an-existing-installation).
 
-Choose **New game** for an empty, pitch-dark cell with 100 HP, zero silver and no possessions. Try looking around, listening or feeling along the wall. Explore **Seven Locks**, a five-room escape with a prisoner and a guard. Open **Known surroundings** below the composer for observations, or see the [walkthrough with spoilers](docs/seven-locks.md). The prison is defined in `world.json`. Existing Wagonwheel Inn saves use `inn.json`. The tavern walkthrough and mechanics below apply to those saves.
+Choose **New game** for an empty, pitch-dark cell with 100 HP, zero silver and no possessions. Try looking around, listening or feeling along the wall. Explore **Seven Locks**, a five-room escape with a prisoner and a guard. Open **Journal → Nearby** for observations, or see the [walkthrough with spoilers](docs/seven-locks.md). The prison is defined in `world.json`. Existing Wagonwheel Inn saves use `inn.json`. The tavern walkthrough and mechanics below apply to those saves.
+
+The collapsible **Journal** groups recent **Events**, **Inventory** and **Nearby** observations. Use **Show earlier events** to look further back. See the [Journal guide](docs/interface.md#journal) for how it handles visible reactions and older saves.
+
+Use **Dialogue** to wrap selected words in quotes or insert an empty pair. Choose **Act** or press **Ctrl+Enter** to submit. In the story, quoted speech gets its own line in gold for the player and teal for the storyteller.
+
+Turn on **Testing** in the header to access **Devoted test**, **Playtest**, **Diagnostics** and the stats selector. It starts off and the browser remembers your choice across saves.
 
 ## Chained requests
 
@@ -40,9 +55,9 @@ Try these exact lines in scripted demo mode, in order. Live interpretation can a
 4. I feel along the door.
 5. I pull out the loose brick.
 
-The first two pulls meet resistance. The player has no cloth. Bracing adds one point, enough to detach the bar. On a fresh save, “I charge the rusted bar.” can also break it loose. Try "I pick up the rusted bar that just fell" or "I pick up the brick". On a fresh save "I charge the rusted bar and pick it up" combines detachment, a 3 HP impact and pickup. Try "I strike the rusted bar." while it is still attached. The bar holds, the iron rings and the impact costs 1 HP. Old saves receive no retroactive damage. Escape, rolls and cumulative wear are outside this draft.
+The first two pulls meet resistance. The player has no cloth. Bracing adds one point, enough to detach the bar. On a fresh save, “I charge the rusted bar.” can also break it loose. Try "I pick up the rusted bar that just fell" or "I pick up the brick". On a fresh save "I charge the rusted bar and pick it up" combines detachment, a 3 HP impact and pickup. Try "I strike the rusted bar." while it is still attached. The bar holds, the iron rings and the impact costs 1 HP. Old saves receive no retroactive damage. Escape uses the room mechanisms. Rolls and cumulative wear remain future work.
 
-For another fixture, give it a globally unique feature ID and define its attachment and detached description as shown in `world.json`. The saved flag is `<id>_detached`. The shared tables in `force.py` compare method effort plus at most one advantage with material resistance reduced by condition. A brace requires the configured support. For an owned tool, configure `item_uses` on the world, for example `{"rod":["leverage"],"cloth":["cloth_grip"]}`. The process backlog records accepted and rejected proposals. This is a game balance model with fixed thresholds.
+For another fixture, give it a globally unique feature ID and define its attachment and detached description as shown in `world.json`. Detachment records a floor owner and location. Legacy detachment flags are migrated at startup. The shared tables in `force.py` compare method effort plus at most one advantage with material resistance reduced by condition. Technique proposals need evidence and a suitable local context. For an owned tool, configure `item_uses` on the world, for example `{"rod":["leverage"],"cloth":["cloth_grip"]}`. The process backlog records accepted and rejected proposals. This is a game balance model with fixed thresholds.
 
 ## Reviewing damage modifiers
 
@@ -50,7 +65,7 @@ Stage 4b compares base damage with final damage before writing health. It record
 
 Try “I wrap my clothing around my fist. I punch the wall.” The empty cell starts with no clothing, so the log should report missing clothing and 1 HP of damage. In a world that supplies clothing, give the player the item through inventory and ownership, and add `"clothing": ["decrease_impact_damage"]` under the world's `item_uses`. An accepted proposal reduces the same hit to zero. This draft treats padding as preparation for that action only.
 
-The only adjustable outcome currently implemented is player damage. Tags use direction, cause and outcome, e.g. `decrease_abrasion_damage`. Locations may supply `modifier_cues` mapping a tag to approved phrases for resource-free proposals. Each direction is capped at one point regardless of proposed magnitude. Duplicate proposals cannot stack, and zero base damage cannot create an injury. Only final damage is applied, capped by current HP.
+Force and player damage have separate modifier reviews. Tags use direction, cause and outcome, e.g. `decrease_abrasion_damage`. Locations may supply `modifier_cues` mapping a tag to approved phrases for resource-free proposals. Each direction is capped at one point regardless of proposed magnitude. Duplicate proposals cannot stack, and zero base damage cannot create an injury. Only final damage is applied, capped by current HP.
 
 ## Secondary consequences
 
@@ -112,7 +127,7 @@ Example input:
 
 The interpreter should ignore the old payment and propose the gift and new two-beer purchase, in that order. The backend independently validates every argument and precondition, then resolves the batch atomically. The narrator sees those resolved facts and cannot change them.
 
-Clear, complete requests can proceed automatically. Ambiguous intent pauses the entire input with a card showing filled requests and a preview. **Make these attempts** approves the stored requests; they are revalidated against the same save revision and are not interpreted again. **Revise input** cancels the proposal and restores the original text for editing. **Cancel** applies nothing. Pending proposals survive reloads. They cannot be confirmed after the save changes, and duplicate confirmation cannot apply effects twice.
+Clear, complete requests can proceed automatically. Ambiguous intent pauses the entire input with a card showing filled requests and a preview. **Make these attempts** approves the stored requests; they are revalidated against the same save revision and are not interpreted again. **Revise input** restores the text for editing. The existing proposal stays available until the new attempt successfully replaces it or you cancel. **Cancel** applies nothing. Pending proposals survive reloads. They cannot be confirmed after the save changes, and duplicate confirmation cannot apply effects twice.
 
 If the item, recipient, quantity or other essential information is unresolved, the card asks you to revise the original input. This first version uses editing rather than a multi-message clarification conversation. Unresolved conditions and mixed batches with unsupported mechanical changes pause the turn. A standalone unsupported attempt can receive a [narrative response](docs/fallback.md). You cannot confirm away an unsupported condition—rewrite what you want to attempt now.
 
@@ -122,7 +137,7 @@ Recognized commands and exact simple natural forms still use the deterministic p
 
 ## Readable process backlog
 
-Below the story is a **Process backlog**, with a separate expandable entry for every attempted input—including failed, cancelled, replaced, pending and read-only attempts. It shows:
+The browser normally shows the latest 12 turns. Use **Load earlier turns** for the rest of the story. **Testing → Diagnostics** shows the latest four process attempts. Choose **Load full story and logs** to see earlier entries. Downloads always include the full archive. The **Process backlog** records the following stages.
 
 1. The exact current input, player identity and save revision.
 2. Identified actions, quoted evidence, classification and brief reported explanations.
@@ -157,7 +172,7 @@ Open **Supported actions** under the input to fill a command, then press **Act**
 | `/rest` | Heal up to 5 HP, capped at maximum; cannot revive from zero |
 | `/wait` | No state change |
 
-Purchases accept a quantity from 1 to 10. Prices and effect amounts come from `rules.py`; the model cannot choose them. Meals and beers are consumed purchases, not stackable inventory objects. Basic healing does not revive a character at zero health. Maximum health and location cannot be changed by any current action.
+Purchases accept a quantity from 1 to 10. Prices and effect amounts come from `command_handlers.py`. Meals and beers are consumed purchases, not stackable inventory objects. Basic healing does not revive a character at zero health. Travel changes location in Seven Locks.
 
 For multiple actions, use explicit slash commands separated by semicolons:
 
@@ -174,24 +189,24 @@ Up to six commands are supported. The entire batch is validated on a copy of sta
 1. Exact commands use the backend parser. Other live input uses the AI interpreter to propose registered commands from current-input evidence.
 2. `rules.py` checks costs, ownership, presence, health, available resources and flags.
 3. Handlers calculate the complete resulting state and individual before/after events.
-4. Once any needed clarification/confirmation is resolved, the narrator receives those final outcomes. Its JSON schema accepts only narration and qualitative memory.
+4. Once any needed clarification/confirmation is resolved, the narrator receives those final outcomes. Its JSON schema accepts prose and bounded optional proposals. The backend checks any proposed items, memories or disclosures before saving.
 5. A single SQLite transaction saves the state, transcript, memory, turn log, command events and committed request status.
 
 A model reply containing a state patch is rejected. Incorrect flavor claims still cannot change saved numbers or item ownership. The HUD and receipts come from saved values, not prose. Freeform narration quality and lore consistency still require playtesting.
 
-Exact recognized actions normally use **one narration API call**. Freeform live turns normally use **two calls: interpretation, then narration**. A pending proposal initially uses only interpretation; confirmation adds narration without another interpretation. The interpreter selects bounded requests, but never costs, effect amounts or state snapshots. There are no automatic paid retries.
+Exact recognized actions normally use **one narration API call**. Freeform live turns normally use **two calls: interpretation, then narration**. A pending proposal initially uses only interpretation; confirmation adds narration without another interpretation. The interpreter selects bounded requests, but never costs, effect amounts or state snapshots. A malformed interpretation can trigger one correction. A narrow relevance check can revisit a missed interaction. [Playtest](docs/interface.md) also allows limited retries for short throttles.
 
 ## Retries, concurrency and the event ledger
 
-The browser assigns a request ID and reuses it when retrying the same action after a failure. A committed request ID cannot apply twice. A duplicate returns the current save, not an old snapshot. Reusing an ID for a different payload returns HTTP 409. A pending duplicate is blocked. Failed, uncommitted requests can be retried explicitly; there are no automatic paid retries.
+The browser assigns a request ID and reuses it when retrying the same action after a failure. A committed request ID cannot apply twice. A duplicate returns the current save, not an old snapshot. Reusing an ID for a different payload returns HTTP 409. A pending duplicate is blocked. Players can explicitly retry failed, uncommitted requests.
 
 Revision checks reject competing stale turns. The `state_events` ledger records command, turn number, request ID, sequence, rules version, and before/after state for each successful command. SQLite triggers prohibit updating or deleting event records. Events and the final state commit together; a failed batch or failed narration leaves no partial state events. Older clients without request IDs retain revision protection.
 
 ## Read-only stats questions and diagnostics
 
-Choose **Ask about stats · no turn** for a local explanation of saved health. It does not call Groq, advance time, or mutate state. Explicit `(to ai)`, `(ooc)`, `OOC:` and `debug:` markers and clear HP/HUD questions also use this read-only route.
+Turn on **Testing** and choose **Ask about stats · no turn** for a local explanation of saved health. It does not call Groq, advance time, or mutate state. Explicit `(to ai)`, `(ooc)`, `OOC:` and `debug:` markers and clear HP/HUD questions also use this read-only route.
 
-Click **Export debug report** under the change log and attach the downloaded JSON file when reporting a bug. The report includes the current game, transcript, rules version and fixed rule tables, event ledger, outcomes, exact narration inputs/replies, token usage, before/after state and memory, timings and failed attempts captured since diagnostics were introduced. Earlier raw model replies cannot be reconstructed retrospectively.
+Click **Export debug report** in **Diagnostics** and attach the downloaded JSON file when reporting a bug. The report includes the current game, transcript, rules version and fixed rule tables, event ledger, outcomes, exact narration inputs/replies, token usage, before/after state and memory, timings and failed attempts captured since diagnostics were introduced. Earlier raw model replies cannot be reconstructed retrospectively.
 
 Story text and private NPC notes are included. API keys are redacted; authorization headers, environment files and model reasoning are excluded. The app does not send reports to this chat automatically.
 
@@ -211,33 +226,39 @@ Restart the server. `STORYTELLER_MODE=demo` runs scripted narration with no API 
 
 | File | Responsibility |
 | --- | --- |
-| `rules.py` | State schema, migration, command parser, costs, effects, ownership, batch resolution |
-| `engine.py` | Narration adapter, scripted narration, shared model-call diagnostics |
-| `interpreter.py` | Structured action interpretation, evidence checks and clarification gates |
+| `rules.py`, `command_handlers.py`, `relationships.py` | Validated batches, costs, effects and physical placement |
+| `engine.py`, `narration_prompt.py`, `demo_narration.py` | Narration validation, public context and scripted demo |
+| `settings.py`, `provider.py`, `model_input.py` | Configuration, transport and structured replies |
+| `interpreter.py`, `interpreter_context.py`, `interpreter_review.py`, `interpreter_demo.py` | Routing, local command guide, intent checks and demo actions |
 | `interpreter_prompt.txt` | Interpreter classifications, reference rules and schema instructions |
-| `main.py` | HTTP endpoints, pending proposals, transactions, deduplication, event ledger and exports |
+| `main.py`, `game_views.py` | HTTP endpoints, public save views and exports |
+| `turns.py`, `attempts.py`, `storage.py` | Orchestration, requests, confirmation, schema and atomic save |
+| `scene_context.py`, `registry.py`, `memory.py`, `situation.py`, `experience.py` | Local scene, hard facts, soft memory and NPC experience |
 | `prompt.txt`, `narrator_prompt.txt` | Read-only narration instructions; cannot define new mechanics |
 | `diagnostics.py` | Version, UTC timestamps and key redaction |
 | `world.json`, `inn.json` | Cell and legacy inn definitions |
 | `objects.py`, `perception.py` | Object promotion, evidence and discovery |
 | `force.py`, `consequences.py`, `modifiers.py` | Physical interactions, secondary effects and damage review |
 | `chains.py` | Execution order, inheritance and tree output |
-| `web/index.html` | HUD, confirmation cards, readable process backlog, change log and exports |
+| `web/index.html`, `web/assets/` | Reading view, dialogue, character details, testing controls and diagnostics |
 
-Hard mechanics are added by writing a backend handler and parser mapping in `rules.py`, with tests. Writing a new ability into lore or a prompt does not make it mechanically available.
+Follow the [extension guide](docs/overhaul.md) when adding mechanics. Writing a new ability into lore or a prompt does not make it mechanically available.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/world` | Public world labels |
 | POST | `/api/games` | New save |
-| GET | `/api/games/{id}` | State, transcript, log and outcomes |
+| GET | `/api/games/{id}` | State, transcript, log, outcomes and recent Journal entries |
+| GET | `/api/games/{id}/events?before={turn}` | Earlier player-visible events grouped by turn |
 | POST | `/api/games/{id}/turn` | `{"action":"/buy beer 2","revision":0,"intent":"story","request_id":"unique-id"}` |
 | POST | `/api/games/{id}/pending/{pending_id}` | `{"decision":"confirm"}` or `{"decision":"cancel"}`; client cannot submit replacement commands |
 | GET | `/api/games/{id}/backlog.txt` | Download the readable process log |
 | GET | `/api/games/{id}/debug-report` | Download raw diagnostics and the event ledger |
 
+The game, turn and pending-decision endpoints accept `?recent=true` for the bounded browser response. They return full history by default.
+
 ## Verification and limits
 
-Run `python -m unittest -v` with your virtual environment's Python. The offline suite covers the existing rules, freeform multi-action interpretation, ignored historical/negative/hypothetical mentions, evidence checks, unsupported actions, missing fields, confirmation/cancellation/revision, stale proposals, retry safety, readable logs and key redaction. No real model calls are made by these tests.
+Run `python benchmark.py` for local prompt sizes, batch timings and browser payload sizes. Run `python -m unittest -v` with your virtual environment's Python. The offline suite covers the existing rules, freeform multi-action interpretation, ignored historical/negative/hypothetical mentions, evidence checks, unsupported actions, missing fields, confirmation/cancellation/revision, stale proposals, retry safety, readable logs and key redaction. No real model calls are made by these tests.
 
-New games start in the cell and can reach Salt Quay. Earlier inn saves stay in the tavern. It has no general combat engine, arbitrary movement, autonomous mechanical NPC turns, isolated NPC memories, accounts, payments or production hardening. Keep the default localhost bind. The AI interpreter is a first version with simulated-response regression tests, not a measured guarantee of live interpretation quality. Dice checks, arbitrary quest completion, complex conditional execution and new abilities still require backend handlers. The readable backlog is intended to expose misinterpretations for refinement. HUD interaction checks use a simulated DOM against a real HTTP server; full browser rendering has not been verified here.
+New games start in the cell and can reach Salt Quay. Earlier inn saves stay in the tavern. It has no general combat engine, arbitrary movement, autonomous mechanical NPC turns, isolated NPC memories, accounts, payments or production hardening. Keep the default localhost bind. The AI interpreter is a first version with simulated-response regression tests, not a measured guarantee of live interpretation quality. Dice checks, arbitrary quest completion, complex conditional execution and new abilities still require backend handlers. The readable backlog is intended to expose misinterpretations for refinement. Run `node --test web/passages.test.cjs` for the optional dialogue tests. See [interface checks](docs/interface.md) for browser coverage.

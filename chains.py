@@ -1,5 +1,4 @@
 """Depth-first execution of backend-generated requests on a provisional turn."""
-import json
 from copy import deepcopy
 
 
@@ -36,16 +35,15 @@ class RequestChain:
             raise ValueError("Request chain depth exceeded.")
         if self.count >= self.max_requests:
             raise ValueError("Turn request limit exceeded.")
-        key = json.dumps(request, sort_keys=True)
-        if any(key == parent_key for parent_key, _ in self.stack):
+        if any(request == parent_key for parent_key, _ in self.stack):
             raise ValueError("Circular request chain.")
         siblings = self.stack[-1][1]["children"] if self.stack else self.roots
         if any(node["request"] == request for node in siblings):
-            raise ValueError("Duplicate generated request.")
+            raise ValueError("Duplicate generated request." if self.stack else "Duplicate action in one batch.")
         self.count += 1
         node = {"id":self.count, "request":request, "children":[], "status":"pending"}
         siblings.append(node)
-        self.stack.append((key,node))
+        self.stack.append((deepcopy(request),node))
         try:
             result = handler(node)
             node["status"] = "resolved"

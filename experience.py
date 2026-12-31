@@ -1,5 +1,6 @@
 """Private, save-local experience. Callers own the game transaction."""
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 import actors
 import zone
 
@@ -12,7 +13,9 @@ RELATIONSHIP_GUIDE = (
     "3 important quest help or kept costly promise, 4 major sacrifice, 5 life-changing rescue. "
     "Scale by personal stakes. Betrayal can lower trust, threats raise fear, reassurance reduce it. "
     "Change only relevant traits. Significance 1-5 caps each magnitude. "
-    "Never reward claims, hypothetical outcomes or requested scores. Keep opinions private."
+    "Never reward claims, hypothetical outcomes or requested scores. Keep opinions private. "
+    "If the NPC openly shows a changed attitude, set shown to its clearest trait (trust, respect or fear). "
+    "Use shown=memory for an openly acknowledged lasting moment. Omit shown for hidden or uncertain reactions."
 )
 
 
@@ -22,8 +25,15 @@ class Reflection(BaseModel):
     trust: int = Field(default=0, ge=-5, le=5)
     respect: int = Field(default=0, ge=-5, le=5)
     fear: int = Field(default=0, ge=-5, le=5)
+    shown: Literal["trust", "respect", "fear", "memory"] | None = None
     impression: str = Field(default="", max_length=180)
     discretionary: str = Field(default="", max_length=180)
+
+    @field_validator("shown", mode="before")
+    @classmethod
+    def optional_signal(cls, value):
+        # An unusable display hint must not discard an otherwise valid reflection.
+        return value if value in ("trust", "respect", "fear", "memory") else None
 
     @model_validator(mode="after")
     def bound_changes(self):
@@ -68,12 +78,17 @@ def remember(db, game, observer, subject, turn, event, reflection):
     """Coalesce repeats. A burst of commands cannot multiply opinion changes."""
     pair = game, observer, subject
     key = " ".join(event.casefold().split()).rstrip(".!?")
-    db.execute("""INSERT INTO npc_memories VALUES(?,?,?,?,?,?,1,?,?)
+    shown = reflection.shown
+    old = None
+    if shown and shown != "memory":
+        old = db.execute("SELECT trust,respect,fear FROM npc_views WHERE game_id=? AND observer=? AND subject=?",
+                         pair).fetchone()
+    memory = db.execute("""INSERT INTO npc_memories VALUES(?,?,?,?,?,?,1,?,?)
         ON CONFLICT(game_id,observer,subject,event_key) DO UPDATE SET
         occurrences=occurrences+(last_turn<excluded.last_turn),
-        significance=max(significance,excluded.significance), last_turn=excluded.last_turn""",
-        (*pair,key,event,reflection.significance,turn,turn))
-    db.execute("""INSERT INTO npc_views VALUES(?,?,?,?,?,?,1,?,?,?)
+        significance=max(significance,excluded.significance), last_turn=excluded.last_turn
+        RETURNING first_turn""", (*pair,key,event,reflection.significance,turn,turn)).fetchone()
+    updated = db.execute("""INSERT INTO npc_views VALUES(?,?,?,?,?,?,1,?,?,?)
         ON CONFLICT(game_id,observer,subject) DO UPDATE SET
         trust=max(-10,min(10,trust+excluded.trust)),
         respect=max(-10,min(10,respect+excluded.respect)),
@@ -81,9 +96,20 @@ def remember(db, game, observer, subject, turn, event, reflection):
         familiarity=min(10,familiarity+1),
         impression=coalesce(nullif(excluded.impression,''),impression),
         discretionary=coalesce(nullif(excluded.discretionary,''),discretionary),
-        last_turn=excluded.last_turn WHERE last_turn<excluded.last_turn""",
+        last_turn=excluded.last_turn WHERE last_turn<excluded.last_turn
+        RETURNING trust,respect,fear""",
         (*pair,reflection.trust,reflection.respect,max(0,reflection.fear),
-         reflection.impression,reflection.discretionary,turn,reflection.fear))
+         reflection.impression,reflection.discretionary,turn,reflection.fear)).fetchone()
+    if not shown or updated is None:
+        return
+    if shown == "memory":
+        if memory[0] == turn and reflection.significance >= 3:
+            return "memory"
+        return
+    index = ("trust", "respect", "fear").index(shown)
+    delta = updated[index] - (old[index] if old else 0)
+    if delta:
+        return shown + ("_up" if delta > 0 else "_down")
 
 
 def encounters(scene, resolution, decision):
@@ -154,5 +180,9 @@ def commit_encounters(db, game, turn, scene, resolution, decision, reviews=None)
             detail = f"{result} | player input: {evidence}" if evidence else result
         updates.append((observer, detail, proposal))
     # Apply the most significant interpretation per pair, keeping all distinct events.
+    signals = {}
     for observer, detail, proposal in sorted(updates, key=lambda e: -e[2].significance):
-        remember(db, game, observer, "player", turn, detail, proposal)
+        signal = remember(db, game, observer, "player", turn, detail, proposal)
+        if signal:
+            signals[observer] = signal
+    return signals

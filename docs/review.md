@@ -10,6 +10,8 @@ A guard against replaying history also flagged clear actions containing words su
 
 `decide` produces `execute`, `confirm` or `clarify`. Missing arguments, unmatched intent and unresolved conditions need revision. A complete but uncertain action can be confirmed. A pending record holds the commands, proposals, preview and source revision.
 
+[Intent review](../interpreter_review.py) carries each command with its evidence and proposals until the preview is built. **Revise input** is an edit. The old proposal closes on a successful replacement or explicit cancellation. A failed replacement leaves the old decision available.
+
 ## Worked example
 
 Preparing to charge should produce no impact. If the interpreter proposes an actual charge, the review card asks whether to execute it. Confirming authorizes that attempt. Cancelling leaves gameplay unchanged. A new revision makes the old proposal stale.

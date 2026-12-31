@@ -28,6 +28,8 @@ The interpreter derives a compact field guide from the validation schema. The lo
 
 The process backlog shows reported input and output tokens by model call when available. A partial total covers only the calls with usage data. Character counts in offline tests measure payload size, while live token counts depend on the model.
 
+[Catalogue construction](../interpreter_context.py), [evidence review](../interpreter_review.py) and [demo fixtures](../interpreter_demo.py) are separate from routing. Only applicable instructions accompany the local catalogue. [Boundary tests](../test_interpreter_boundary.py) check payload size, command choices and evidence pairing.
+
 ## Worked example
 
 In 'I remember paying for the old round. I buy two beers', only the second sentence should produce a buy command. Check stage 2 for evidence and stage 3 for quantity. An omitted mention tells us nothing about whether the model considered it.

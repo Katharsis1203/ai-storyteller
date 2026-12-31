@@ -1,0 +1,11 @@
+.story-line {display:block; white-space:pre-wrap; overflow-wrap:anywhere}
+.story-line + .story-line {margin-top:.45em}
+.story-line + .paragraph {margin-top:.9em}
+.story-line.dialogue {
+  color:#9fdbd2;
+  font-style:italic;
+  border-left:2px solid #639d98;
+  padding-left:1em;
+  margin-left:2px;
+}
+.player-action .dialogue {color:#efd09a; border-color:#ad9067}

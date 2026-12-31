@@ -20,6 +20,8 @@ The name must appear in the narration and detail. The observation can expire. In
 
 When a player searches for and takes a plausible find in one action, the interpreter can supply a pickup discovery. The backend checks the search wording, object name, portability, room exclusions and reserved identities. Plausibility and rarity still depend on model judgment.
 
+When the player takes material from something, use [extraction](ownership.md#gathering-material-from-a-source). For example, a shirt can supply a strip of linen. Tearing it creates a persistent record for the damaged shirt as well as the strip. The narrator describes this outcome without proposing another copy.
+
 ## Deliberate gifts and placements
 
 A warden put a wedge of cheese on the floor. The next pickup failed because no authored cheese entity existed. The narrator can now propose up to three new ordinary items in its existing response. The backend checks each independently against the prose, reserved identities and existing ownership before recording it with the turn. Item names and materials are open-ended.

@@ -7,20 +7,22 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator,
 import zone
 import actors
 from actors import INJURY_GUIDE
-from relationships import transitions
+from relationships import assign_item, transitions
 
-from force import THROW_FORCE, ThrowCommand, resolve_throw, SurfaceHint, ForceCommand, resolve_force, surface_profile
+from force import THROW_FORCE, ThrowCommand, resolve_throw, SurfaceHint, ForceCommand, surface_profile
 from consequences import assess, reactions
+from extraction import ExtractCommand
 
-from objects import Prop, eligible, prop_record, ObjectRecord, promote, recover_loose_item, placed, available_key, item_key, deliveries, ordinary_find, pickup_key
+from objects import (
+    Prop, eligible, prop_record, ObjectRecord, placed, available_key, item_key,
+    deliveries, ordinary_find,
+)
+from command_handlers import CATALOG, INJURIES, RECOVERY, CELL_ACTIONS, apply_command
 
 from modifiers import review_damage, review_force
 from chains import RequestChain
 
-RULES_VERSION = "relationship-guide-1"
-CATALOG = {"meal": {"price": 2}, "beer": {"price": 1}}
-INJURIES = {"stub_toe": 1, "paper_cut": 1, "hot_kettle": 5}
-RECOVERY = {"healing_leaf": 2, "hearth_rest": 5}
+RULES_VERSION = "resolution-3"
 
 
 class SimpleCommand(BaseModel):
@@ -67,7 +69,7 @@ class PickupCommand(BaseModel):
     surface_hint: SurfaceHint | None = None
 
 
-Command = Annotated[Union[zone.SceneCommand, zone.SocialCommand, SimpleCommand, BuyCommand, GiveCommand, InjuryCommand, ForceCommand, PickupCommand, RepositionCommand, ThrowCommand], Field(discriminator="type")]
+Command = Annotated[Union[zone.SceneCommand, zone.SocialCommand, SimpleCommand, BuyCommand, GiveCommand, InjuryCommand, ForceCommand, PickupCommand, ExtractCommand, RepositionCommand, ThrowCommand], Field(discriminator="type")]
 COMMAND_ADAPTER = TypeAdapter(Command)
 
 
@@ -132,12 +134,36 @@ class Resolution:
     events: list
     chains: list = field(default_factory=list)
 
+    @property
+    def unresolved(self):
+        return any(o.get("unresolved_effects") for o in self.outcomes)
+
+    @property
+    def extracted(self):
+        # Exact personal collection shortcuts also produce an extraction record.
+        return any((change["after"] or {}).get("source") == "extraction" and not change["before"]
+                   for o in self.outcomes for change in o["changes"].get("objects", {}).values())
+
     def __post_init__(self):
         for outcome in self.outcomes:
             outcome.setdefault("success", False if outcome["status"] == "blocked" else None)
             outcome.setdefault("changes", {})
             outcome.setdefault("relationships", [])
             outcome.setdefault("discretionary", outcome["message"])
+
+    def record(self, command, after, message, world, **details):
+        """Advance the ledger by one validated snapshot. Never mutate a shared boundary."""
+        before = self.state
+        changes = describe_changes(before, after)
+        links = transitions(before, after, world, changes)
+        common = dict(command=command, message=message, changes=changes, **details)
+        outcome = dict(status="applied", success=True, discretionary=message,
+                       relationships=links, **common)
+        event = dict(before=before, after=after, rules_version=RULES_VERSION, **common)
+        self.outcomes.append(outcome)
+        self.events.append(event)
+        self.state = after
+        return outcome, event
 
 
 def upgrade_state(state, history=()):
@@ -168,13 +194,19 @@ def describe_changes(before, after):
     for field in ("health", "silver", "location"):
         if before[field] != after[field]:
             changes[field] = {"before": before[field], "after": after[field]}
-    for field, items in [("added_items", [i for i in after["inventory"] if i not in before["inventory"]]), ("removed_items", [i for i in before["inventory"] if i not in after["inventory"]])]:
-        if items:
-            changes[field] = items
+    if before["inventory"] != after["inventory"]:
+        for field, source, other in (("added_items", after, before), ("removed_items", before, after)):
+            existing = set(other["inventory"])
+            items = [i for i in source["inventory"] if i not in existing]
+            if items:
+                changes[field] = items
     for field in ("flags", "item_owners", "objects","actor_locations","floor_locations","actor_health","npc_state","relationships"):
         old, new = before.get(field, {}), after.get(field, {})
+        if old == new:
+            continue
+        changed = (k for k in old.keys() | new.keys() if old.get(k) != new.get(k))
         entries = {k: {"before": old.get(k), "after": new.get(k)}
-                   for k in sorted(old.keys() | new.keys()) if old.get(k) != new.get(k)}
+                   for k in sorted(changed)}
         if entries:
             changes[field] = entries
     return changes
@@ -224,183 +256,6 @@ def parse_action(text):
     return None
 
 
-CELL_ACTIONS = ("wait", "observe", "stub_toe", "injury")
-
-
-def apply_command(state, command, world, *, modifiers=(), action=""):
-    kind = command["type"]
-    if "_zone" in world and kind not in CELL_ACTIONS and kind not in {"apply_force","pickup","throw","move","interact","social","give","reposition"}:
-        raise ValueError("That action is unavailable here.")
-    def present(actor):
-        return any(n["id"] == actor and n.get("location") == state["location"] for n in world["npcs"])
-    def transfer(item, owner):
-        state["item_owners"][item] = owner
-        state["inventory"] = [i for i in state["inventory"] if i != item]
-        if owner == "player":
-            state["inventory"].append(item)
-            state["objects"].get(item,{}).get("properties",{}).pop("position",None)
-    if kind in {"wait", "observe"}: return "No tracked state changes."
-    if state["health"] == 0: raise ValueError("You need help at zero health; this action cannot be performed.")
-    if kind in ("move","interact","social"):
-        return zone.resolve(state,command,world)
-    if kind == "reposition":
-        key, anchor = item_key(command["target"]), item_key(command["destination"])
-        room = world["locations"][state["location"]]
-        props = world.get("_props",{})
-        anchors = {"floor", *room.get("hard_surfaces",{}), *props}
-        anchors.update(k for k,o in state["objects"].items() if o["location"]==state["location"]
-                       and state["item_owners"].get(k)=="floor")
-        if not anchor or key == anchor or anchor not in anchors:
-            raise ValueError("There is no suitable place there.")
-        obj = state["objects"].get(key)
-        if not obj and key in props and eligible(key,world,state):
-            obj = prop_record(key,props[key],state,"soft object")
-            state["objects"][key] = obj
-        elif not obj or state["item_owners"].get(key) not in ("floor","player"):
-            raise ValueError("That object is not free to move.")
-        if obj["location"] != state["location"] or obj.get("properties",{}).get("size") in ("fixed","large"):
-            raise ValueError("You cannot shift it that way.")
-        position = command["relation"]+" the "+anchor.replace("_"," ")
-        obj.setdefault("properties",{})["position"] = position
-        transfer(key,"floor")
-        state.setdefault("floor_locations",{})[key] = state["location"]
-        return f"You put the {obj['name']} {position}."
-    if kind == "pickup":
-        target = command["target"]
-        if target not in world["items"] and target not in world.get("features",{}):
-            target = pickup_key(target,world,state)
-            command["target"] = target
-        feature=world.get("features",{}).get(target,{})
-        if (feature.get("portable") and target not in state["item_owners"]
-                and feature.get("location")==state["location"] and target in world["items"]):
-            zone.check_access(state,world,feature,item=target)
-            transfer(target,"player")
-            return "You take the "+world["items"][target]+"."
-        fixture = world.get("features", {}).get(target, {}).get("attachment", {})
-        if target in state["inventory"]:
-            raise ValueError("You are already carrying that item.")
-        if target in world["items"] and state["item_owners"].get(target)=="floor" and state.get("floor_locations",{}).get(target,fixture.get("location",state["location"]))==state["location"]:
-            transfer(target,"player")
-            return f"You pick up the {world['items'][target].lower()}."
-        if target in state["objects"]:
-            obj=state["objects"][target]
-            if obj["location"]!=state["location"] or obj["condition"]!="intact" or state["item_owners"].get(target)!="floor":
-                raise ValueError("That object is no longer available.")
-            transfer(target,"player")
-            return f"You pick up the {obj['name'].lower()}."
-        prop = world.get("_props",{}).get(target)
-        if prop is None and command.get("discovery"):
-            candidate = command["discovery"]
-            if (ordinary_find(target,candidate) and re.search(r"\b(?:look for|search|find|seek|scour|rummage)\b",action,re.I)
-                    and re.search(r"\b"+re.escape(target.replace("_"," "))+r"\b",action,re.I)
-                    and not re.search(r"\b(?:conjure|summon|wish|pretend|imagine|magical|enchanted|master key)\b",action,re.I)):
-                prop = candidate
-        if prop and eligible(target,world,state):
-            if prop["size"] not in ("small","medium"):
-                raise ValueError("You cannot lift that away.")
-            obj = prop_record(target,prop,state,"soft object")
-            state["objects"][target] = obj
-            transfer(target,"player")
-            return f"You pick up the {obj['name']}."
-        if eligible(target,world,state):
-            profile=surface_profile(command,world,state)
-            if profile and profile[1] in ("scene","recent narration"):
-                obj=promote(state,target,*profile,world=world)
-                transfer(target,"player")
-                return f"You pick up the {obj['name'].lower()}."
-        if obj := recover_loose_item(target,world,state):
-            state["objects"][target] = obj
-            transfer(target,"player")
-            return f"You pick up the {obj['name']}."
-        raise ValueError("There is no such loose item here to pick up.")
-    if kind == "apply_force":
-        return resolve_force(state, command, world, modifiers=modifiers, action=action)
-    if kind == "injury":
-        surfaces = world["locations"][state["location"]].get("hard_surfaces", {})
-        surface = command["surface"]
-        if surface not in surfaces or "injury" not in world.get("_zone",{}).get("guides",[]):
-            raise ValueError("That impact surface is unavailable here.")
-        severity = command["severity"]
-        return f"{severity.capitalize()} {command['cause']} against the {surfaces[surface]} {surface}."
-    if kind == "buy":
-        quantity = command["quantity"]
-        if not 1 <= quantity <= 10: raise ValueError("Quantity must be from 1 to 10.")
-        cost = CATALOG[command["product"]]["price"] * quantity
-        if state["silver"] < cost: raise ValueError("You do not have enough silver.")
-        state["silver"] -= cost
-        return f"Purchased and consumed {quantity} {command['product']}(s) for {cost} silver."
-    if kind in INJURIES:
-        if kind == "paper_cut" and "letter" not in state["inventory"]: raise ValueError("You need the letter before it can cause a paper cut.")
-        return kind.replace('_',' ').capitalize()+"."
-    if kind in {"use_leaf", "hearth_rest"}:
-        if state["health"] == state["max_health"]: raise ValueError("You are already at full health; no recovery resource was consumed.")
-        if kind == "use_leaf":
-            owner = state["item_owners"].get("healing_leaf")
-            if owner not in {"player", "elara"} or (owner == "elara" and not present("elara")):
-                raise ValueError("No available healing leaf. The registered leaf is single-use.")
-            transfer("healing_leaf", "consumed")
-        amount = min(state["max_health"] - state["health"], RECOVERY["healing_leaf" if kind == "use_leaf" else "hearth_rest"])
-        state["health"] += amount
-        return f"Recovered {amount} health using {'the healing leaf' if kind == 'use_leaf' else 'hearth rest'}."
-    if kind in {"take_letter", "accept_challenge"}:
-        if not state["flags"]["challenge_delivered"]:
-            if state["item_owners"].get("letter") != "messenger" or not present("messenger"): raise ValueError("The messenger cannot deliver that letter.")
-            transfer("letter", "player")
-            state["flags"]["challenge_delivered"] = True
-        elif kind == "take_letter": raise ValueError("That letter has already been delivered.")
-        if kind == "accept_challenge":
-            if state["flags"]["challenge_accepted"]: raise ValueError("The challenge is already accepted.")
-            state["flags"]["challenge_accepted"] = True
-        return "Challenge accepted." if kind == "accept_challenge" else "The messenger handed you the sealed challenge."
-    if kind == "read_letter":
-        if "letter" not in state["inventory"]: raise ValueError("You do not hold the letter.")
-        return "You read the letter; no tracked changes."
-    if kind == "give":
-        item, target = command["item"], command["target"]
-        source = command.get("source","player")
-        if source == target or target == "floor":
-            raise ValueError("Choose a different recipient.")
-        if source=="floor" and item in state["inventory"]:
-            raise ValueError("That item is already held.")
-        labels = {"player":"you","floor":"the ground"}
-        for actor in (source,target):
-            if actor in labels:
-                continue
-            if "_zone" in world:
-                npc = zone.present(world,state,actor)
-                if not actors.able(npc,state):
-                    raise ValueError("They cannot exchange items right now.")
-                labels[actor] = npc["name"]
-            elif present(actor):
-                labels[actor] = actor
-            else:
-                raise ValueError("The recipient is not a known NPC present here.")
-        if source == "floor":
-            if item not in world["items"] and item != item_key(item):
-                raise ValueError("Use the local item identifier.")
-            # Reuse pickup checks for location, portability, discovery and access.
-            apply_command(state,dict(type="pickup",target=item),world)
-            state.get("floor_locations",{}).pop(item,None)
-        elif source != "player" and item not in state["objects"]:
-            raise ValueError("That item requires its own release or access rules.")
-        name = state["objects"].get(item,{}).get("name") or world["items"].get(item)
-        if not name or state["item_owners"].get(item) != ("player" if source=="floor" else source):
-            raise ValueError("You do not own that item." if source=="player" else "That item is unavailable.")
-        transfer(item, target)
-        if item in state["objects"]:
-            state["objects"][item]["location"] = state["location"]
-        if source=="floor":
-            return f"You pick up the {name}." if target=="player" else f"{labels[target]} picks up the {name}."
-        if source=="player":
-            return f"You give the {name} to {labels[target]}."
-        return f"{labels[source]} gives the {name} to {labels[target]}."
-    if kind == "return_sword":
-        if state["item_owners"].get("longsword") != "senna" or not present("senna"): raise ValueError("Senna does not hold the sword here.")
-        transfer("longsword", "player")
-        return "Senna returned your longsword under the tavern's return rule."
-    raise ValueError("This action has no registered handler.")
-
-
 def promote_items(resolution, proposals, narration, world):
     """Record narratively established props through the normal validated save/event path."""
     if not proposals or any(o["status"]=="blocked" for o in resolution.outcomes):
@@ -430,38 +285,31 @@ def promote_items(resolution, proposals, narration, world):
         state = copy.deepcopy(before)
         state["objects"][key] = dict(name=item.name,material=item.material.casefold(),source="narration",
                                      location=state["location"],condition="intact")
-        state["item_owners"][key] = owner
-        if owner == "player":
-            state["inventory"].append(key)
-        elif owner == "floor":
-            state.setdefault("floor_locations",{})[key] = state["location"]
-        resolution.state = GameState.model_validate(state).model_dump()
+        assign_item(state, key, owner)
         cmd = dict(type="introduce_item",item=key)
-        changes = describe_changes(before,resolution.state)
         message = f"Established {item.name} ({item.placement})."
-        resolution.outcomes.append(dict(status="applied",command=cmd,success=True,message=message,
-            changes=changes,relationships=transitions(before,resolution.state,world)))
-        resolution.events.append(dict(command=cmd,before=before,after=copy.deepcopy(resolution.state),
-                                      changes=changes,message=message,rules_version=RULES_VERSION))
+        snapshot = GameState.model_validate(state)
+        resolution.record(cmd, snapshot.model_dump(), message, world)
+        resolution.state = snapshot.model_dump()
 
 
 def resolve_action(state, text, world):
-    original = GameState.model_validate(state).model_dump()
+    original = GameState.model_validate(state)
     explicit = text.lstrip().startswith("/")
     fragments = [part.strip() for part in text.split(";")] if explicit else [text]
     if len(fragments) > 6:
-        return Resolution(original, [{"status": "blocked", "message": "At most six commands are allowed in one turn."}], [])
+        return Resolution(original.model_dump(), [{"status": "blocked", "message": "At most six commands are allowed in one turn."}], [])
     try:
         commands = []
         for fragment in fragments:
             if explicit and not fragment.startswith("/"): fragment = "/" + fragment
             command = parse_action(fragment)
             if command is None:
-                return Resolution(original, [{"status": "flavor_only", "message": "No registered mechanical action matched. This text changes no backend values. Use Supported actions for hard changes."}], [])
+                return Resolution(original.model_dump(), [{"status": "flavor_only", "message": "No registered mechanical action matched. This text changes no backend values. Use Supported actions for hard changes."}], [])
             commands.append(command)
         return resolve_commands(original, commands, world)
     except ValueError as exc:
-        return Resolution(original, [{"status": "blocked", "rejected": True, "message": f"No changes applied: {exc}"}], [])
+        return Resolution(original.model_dump(), [{"status": "blocked", "rejected": True, "message": f"No changes applied: {exc}"}], [])
 
 
 def fulfill_social(chain, command, state, world):
@@ -486,7 +334,7 @@ def fulfill_social(chain, command, state, world):
             if not ordinary_find(item,prop) or not eligible(item,world,trial):
                 raise ValueError("The requested item is unavailable.")
             trial["objects"][item] = prop_record(item,prop,trial,"social discovery")
-            trial["item_owners"][item] = actor
+            assign_item(trial, item, actor)
         node["message"] = apply_command(trial,actors.canonical(transfer,world,trial),world)
         GameState.model_validate(trial)
         return node["message"]
@@ -495,166 +343,185 @@ def fulfill_social(chain, command, state, world):
         message = chain.run(transfer,attempt)
     except ValueError:
         return "unavailable", npc["name"]+" agrees to help, but cannot make the handover."
+    # A successful pickup can delete the last floor index entirely.
+    state.clear()
     state.update(trial)
     return "completed", message
 
 
-def resolve_root(chain, command, state, before, world, proposed, modifiers, action):
-    """Child effects share their parent's validation context and rollback boundary."""
-    effects=[]
-    review=None
+def _apply_consequences(chain, command, state, before, world, proposed, modifiers, action):
+    effects = assess(command, world, state, INJURY_GUIDE, proposed, before)
+    hits = [effect for effect in effects if "damage" in effect]
+    primary = INJURIES.get(command["type"], 0)
+    if command["type"] == "injury":
+        primary = INJURY_GUIDE[command["severity"]]["damage"]
+    if len(hits) + bool(primary) > 1:
+        raise ValueError("Only one damage source per action is supported.")
+    base = hits[0]["damage"] if hits else primary
+    cause = hits[0]["kind"] if hits else command.get("cause", command["type"])
+    review = review_damage(command, base, cause, before, world, modifiers, action)
 
+    def damage(node):
+        amount = review["final"]
+        state["health"] -= amount
+        node.update(message=f"{amount} health lost.", modifier_review=review)
+        if hits:
+            hit = hits[0]
+            hit.update(damage=amount, message=f"{cause.capitalize()} against the {hit['surface']} costs {amount} HP.")
+            node["message"] = hit["message"]
+
+    if base:
+        chain.run(dict(type="damage", cause=cause, base=base), damage)
+    for effect in effects:
+        if effect["status"] == "applied" and effect["kind"] == "noise":
+            chain.run({"type": "noise"}, lambda node: node.update(message=effect["message"]))
+    return effects, review
+
+
+def resolve_root(chain, command, state, before, world, proposed, modifiers, action):
+    """Execute one primary command and any children on the batch's working state."""
     def consequences():
-        nonlocal review
-        effects.extend(assess(command, world, state, describe_changes(before,state), INJURY_GUIDE, proposed, before))
-        hits=[e for e in effects if "damage" in e]
-        primary=INJURIES.get(command["type"],0)
-        if command["type"]=="injury":
-            primary=INJURY_GUIDE[command["severity"]]["damage"]
-        if len(hits)+bool(primary)>1:
-            raise ValueError("Only one damage source per action is supported.")
-        base=hits[0]["damage"] if hits else primary
-        cause=hits[0]["kind"] if hits else command.get("cause",command["type"])
-        review=review_damage(command,base,cause,before,world,modifiers,action)
-        if base:
-            def damage(node):
-                amount=review["final"]
-                state["health"]-=amount
-                node["message"]=f"{amount} health lost."
-                node["modifier_review"]=review
-                if hits:
-                    hits[0].update(damage=amount,message=f"{cause.capitalize()} against the {hits[0]['surface']} costs {amount} HP.")
-                    node["message"]=hits[0]["message"]
-            chain.run({"type":"damage","cause":cause,"base":base},damage)
-        for effect in effects:
-            if effect["status"]=="applied" and effect["kind"]=="noise":
-                chain.run({"type":"noise"},lambda node: node.update(message=effect["message"]))
+        # A targeted throw nests effects inside contact, before the projectile lands.
+        nonlocal effects, review
+        effects, review = _apply_consequences(
+            chain, command, state, before, world, proposed, modifiers, action)
 
     def execute(node):
-        if command["type"]=="throw":
-            if state["health"]==0:
+        if command["type"] == "throw":
+            if state["health"] == 0:
                 raise ValueError("You need help at zero health.")
             effort = command["effort"]
-            force_review = review_force(command, THROW_FORCE[effort], before, world,
-                                        modifiers, action, boosted=effort=="maximum")
-            message,assessment=resolve_throw(state,command,world,chain,consequences,force_review["final"])
-            if force_review["checks"]:
-                node["force_review"] = force_review
+            force = review_force(command, THROW_FORCE[effort], before, world,
+                                 modifiers, action, boosted=effort == "maximum")
+            result = resolve_throw(state, command, world, chain, consequences, force["final"])
+            if force["checks"]:
+                node["force_review"] = force
+            node["message"] = "Threw " + command["item"].replace("_", " ") + "."
             if command["target"] is None:
                 consequences()
-        else:
-            result=apply_command(state,command,world,modifiers=modifiers,action=action)
-            if isinstance(result,zone.SceneEvents):
-                node["events"] = result.events
-                result = result.receipt()
-            message,assessment=result if isinstance(result,tuple) else (result,None)
-            if command["type"]=="social" and command.get("request"):
-                node["fulfillment"],message = fulfill_social(chain,command,state,world)
-            consequences()
-        node["message"]=message if command["type"]!="throw" else "Threw "+command["item"].replace("_"," ")+"."
-        if assessment and command["type"]!="throw":
+            return result
+
+        result = apply_command(state, command, world, modifiers=modifiers, action=action)
+        if isinstance(result, zone.SceneEvents):
+            node["events"] = result.events
+            result = result.receipt()
+        message, assessment = result if isinstance(result, tuple) else (result, None)
+        if command["type"] == "social" and command.get("request"):
+            node["fulfillment"], message = fulfill_social(chain, command, state, world)
+        if assessment:
             if "force_review" in assessment:
-                node["force_review"]=assessment.pop("force_review")
-            node["assessment"]=assessment
-        if review["base"] and not any("damage" in e for e in effects):
-            message+=f" {review['final']} health lost."
-        for effect in effects:
-            if effect["status"]=="applied":
-                message+=" "+effect["message"]
-        return message,assessment
+                node["force_review"] = assessment.pop("force_review")
+            node["assessment"] = assessment
+        node["message"] = message
+        consequences()
+        return message, assessment
 
-    message,assessment=chain.run(command,execute)
-    return message,assessment,effects,review
+    effects, review = [], None
+    message, assessment = chain.run(command, execute)
+    if review["base"] and not any("damage" in effect for effect in effects):
+        message += f" {review['final']} health lost."
+    for effect in effects:
+        if effect["status"] == "applied":
+            message += " " + effect["message"]
+    return message, assessment, effects, review
 
 
-def resolve_commands(state, commands, world, proposals=None, modifiers=None, action=""):
-    """Validate typed requests before executing an atomic batch on a copy."""
-    original = GameState.model_validate(state).model_dump()
-    new = copy.deepcopy(original)
-    events, outcomes, seen = [], [], set()
-    chain=RequestChain()
+def _automatic_injuries(commands, world, state):
+    """Only an explicit injury proposal needs comparison with other roots."""
+    if not any(c["type"] == "injury" for c in commands):
+        return set()
+    automatic = {(kind, rule["surface"]) for c in commands
+                 for kind, rule in reactions(c, world, state).items()
+                 if kind in ("impact", "abrasion") and not rule.get("requires_detachment")}
+    # A duplicate suggestion must not bypass protection from a held tool.
+    automatic.update(("impact", c["target"]) for c in commands
+                     if c["type"] == "apply_force" and c["method"] == "strike"
+                     and c["tool"] and surface_profile(c, world, state))
+    return automatic
+
+
+def _primary_requests(commands, world, state, proposals, modifiers):
+    """Validate all requests before running any. Keep each request's original index."""
+    for entries in (proposals, modifiers):
+        if entries and len(entries) != len(commands):
+            raise ValueError("Each proposal group must correspond to one request.")
+    commands = [actors.canonical(COMMAND_ADAPTER.validate_python(c, strict=True).model_dump(), world, state)
+                for c in commands]
+    if any(c["type"] == "move" for c in commands[:-1]):
+        raise ValueError("Finish moving before acting in the next room.")
+    automatic = _automatic_injuries(commands, world, state)
+    contacts = set()
+    for index, command in enumerate(commands):
+        previous = commands[index - 1] if index else None
+        if (previous and previous["type"] == "throw" and command["type"] == "apply_force"
+                and command["method"] == "strike" and command["tool"] == previous["item"]
+                and command["target"] == previous["target"]):
+            continue  # Impact is already generated by the throw.
+        if command["type"] == "injury" and (command["cause"], command["surface"]) in automatic:
+            continue
+        if contact := actors.contact_key(command, world):
+            if contact in contacts:
+                continue
+            contacts.add(contact)
+        yield index + 1, command, proposals[index] if proposals else (), modifiers[index] if modifiers else ()
+
+
+def _record_root(result, after, world, number, command, message, assessment, effects, review):
+    """A successful throw need not change its target. Report these facts separately."""
+    details = {"modifier_review": review}
+    if effects:
+        details["consequences"] = effects
+    outcome, event = result.record(command, after, message, world, **details)
+    root = result.chains[-1]
+    event["chain"] = root
+    outcome["action_number"] = number
+    for key in ("events", "fulfillment", "force_review"):
+        if key in root:
+            outcome[key] = root[key]
+    if assessment:
+        target = command["target"]
+        changed = (any(edge["object"] == target for edge in outcome["relationships"])
+                   or target in outcome["changes"].get("objects", {}))
+        if assessment["source"] == "actor":
+            changed = assessment["damage"] > 0
+        outcome.update(assessment=assessment, target_changed=changed)
+        if command["type"] == "apply_force":
+            outcome["success"] = changed
+
+
+def resolve_commands(state, commands, world, proposals=None, modifiers=None, action="", *, request_evidence=None):
+    """One mutable working copy. Each validated boundary doubles as the next input."""
+    initial = GameState.model_validate(state)
+    original = initial.model_dump()
     if not commands:
         return Resolution(original, [{"status": "flavor_only", "message": "No new mechanical request was selected. Backend values are unchanged."}], [])
     if len(commands) > 6:
         return Resolution(original, [{"status": "blocked", "message": "At most six requests are allowed in one turn."}], [])
+    chain = RequestChain()
+    result = Resolution(original, [], [], chain.roots)
+    working = initial.model_dump()
+    injury_seen = False
     try:
-        injury_seen = False
-        commands = [actors.canonical(COMMAND_ADAPTER.validate_python(c, strict=True).model_dump(), world, original) for c in commands]
-        if any(c["type"]=="move" for c in commands[:-1]):
-            raise ValueError("Finish moving before acting in the next room.")
-        automatic = {(kind,rule["surface"]) for c in commands for kind,rule in reactions(c,world,state).items()
-                     if kind in ("impact","abrasion") and not rule.get("requires_detachment")}
-        # A separate impact suggestion for the same blow cannot override tool protection.
-        automatic.update(("impact",c["target"]) for c in commands
-                         if c["type"]=="apply_force" and c["method"]=="strike"
-                         and c["tool"] and surface_profile(c,world,state))
-        for index,command in enumerate(commands):
-            previous=commands[index-1] if index else None
-            if (previous and previous["type"]=="throw" and command["type"]=="apply_force"
-                    and command["method"]=="strike" and command["tool"]==previous["item"]
-                    and command["target"]==previous["target"]):
-                continue  # The throw generates this contact itself.
-            if command["type"] == "injury" and (command["cause"],command["surface"]) in automatic:
-                continue  # The primary action already accounts for this injury.
-            if contact := actors.contact_key(command, world):
-                if contact in seen:
-                    continue
-                seen.add(contact)
-            fingerprint = repr(sorted(command.items()))
-            if fingerprint in seen: raise ValueError("Duplicate action in one batch. Use a purchase quantity instead of repeating it.")
-            seen.add(fingerprint)
-            before = copy.deepcopy(new)
-            message,assessment,effects,review=resolve_root(
-                chain,command,new,before,world,proposals[index] if proposals else [],
-                modifiers[index] if modifiers else [],action)
-            if command["type"]=="throw" and new["item_owners"].get(command["item"])=="floor":
-                new.setdefault("floor_locations",{})[command["item"]]=new["location"]
-            if command["type"]=="pickup":
-                new.get("floor_locations",{}).pop(command["target"],None)
-                if not new.get("floor_locations"):
-                    new.pop("floor_locations",None)
-            if command["type"]=="move":
-                for item in new["inventory"]:
-                    if item in new["objects"]:
-                        new["objects"][item]["location"]=new["location"]
+        if request_evidence is not None and len(request_evidence) != len(commands):
+            raise ValueError("Each request needs its own evidence.")
+        requests = _primary_requests(commands, world, original, proposals, modifiers)
+        for number, command, proposed, adjustments in requests:
+            # A cut or tear elsewhere in a compound turn must not affect this sample.
+            evidence = request_evidence[number - 1] if request_evidence and command["type"] == "extract" else action
+            message, assessment, effects, review = resolve_root(
+                chain, command, working, result.state, world, proposed, adjustments, evidence)
             if "_zone" in world and review["base"]:
                 if injury_seen:
                     raise ValueError("Only one injury can be resolved at a time.")
-                injury_seen=True
-            if "in_flight" in new["item_owners"].values():
+                injury_seen = True
+            if "in_flight" in working["item_owners"].values():
                 raise ValueError("A projectile has no final location.")
-            GameState.model_validate(new)
-            changes = describe_changes(before, new)
-            links = transitions(before, new, world)
-            outcome = {"status": "applied", "command": command, "message": message,
-                       "action_number":index+1, "changes":changes, "relationships":links,
-                       "success": True, "discretionary":message}
-            if "events" in chain.roots[-1]:
-                outcome["events"] = chain.roots[-1]["events"]
-            if "fulfillment" in chain.roots[-1]:
-                outcome["fulfillment"] = chain.roots[-1]["fulfillment"]
-            if assessment:
-                # Contact can fail even while throwing, making noise or losing HP succeeds.
-                target = command["target"]
-                changed = any(edge["object"] == target for edge in links) or target in changes.get("objects", {})
-                if assessment["source"] == "actor":
-                    changed = assessment["damage"] > 0
-                outcome["target_changed"] = changed
-                if command["type"] == "apply_force":
-                    outcome["success"] = changed
-            if effects:
-                outcome["consequences"] = effects
-            if assessment:
-                outcome["assessment"] = assessment
-            if "force_review" in chain.roots[-1]:
-                outcome["force_review"]=chain.roots[-1]["force_review"]
-            outcome["modifier_review"]=review
-            outcomes.append(outcome)
-            events.append({"command": command, "before": before, "after": copy.deepcopy(new), "changes": changes, "message": message, "rules_version": RULES_VERSION})
-            if effects:
-                events[-1]["consequences"] = effects
-            events[-1]["modifier_review"]=review
-            events[-1]["chain"]=chain.roots[-1]
-        return Resolution(new, outcomes, events, chain.roots)
+            snapshot = GameState.model_validate(working)
+            _record_root(result, snapshot.model_dump(), world, number, command,
+                         message, assessment, effects, review)
+        # Keep the caller's mutable result separate from the recorded snapshots.
+        result.state = working
+        return result
     except ValueError as exc:
-        return Resolution(original, [{"status": "blocked", "rejected": True, "message": f"No changes applied: {exc}"}], [], chain.roots)
+        blocked = {"status": "blocked", "rejected": True, "message": f"No changes applied: {exc}"}
+        return Resolution(original, [blocked], [], chain.roots)

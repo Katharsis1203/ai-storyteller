@@ -123,31 +123,42 @@ def import_world(db, world_id, world):
     rows.write(db,"world",world_id)
 
 
-def projection(state):
+def projection(state, changes=None):
+    """Use the validated turn delta to skip unrelated object and actor records."""
+    def entries(field):
+        values = state.get(field, {})
+        if changes is None:
+            return values.items()
+        keys = changes.get(field, {}).keys()
+        if field in ("objects", "floor_locations"):
+            # Both fields can supply the same located_in edge. Compare them together.
+            keys = changes.get("objects", {}).keys() | changes.get("floor_locations", {}).keys()
+        return ((key, values[key]) for key in keys if key in values)
+
     rows = Rows()
     here = state["location"]
     rows.add("player","player","Player",here)
     rows.props("player",{k:state[k] for k in ("health","max_health","silver")})
-    for target, relation in state.get("relationships", {}).items():
+    for target, relation in entries("relationships"):
         rows.relationships.add(("player", relation, target))
-    for actor, details in state.get("npc_state", {}).items():
+    for actor, details in entries("npc_state"):
         rows.props(actor, details)
-    for actor, hp in state.get("actor_health", {}).items():
+    for actor, hp in entries("actor_health"):
         rows.props(actor, {"health":hp, "condition":condition(hp)})
-    for actor, destination in state.get("actor_locations",{}).items():
+    for actor, destination in entries("actor_locations"):
         rows.relationships.add((actor,"located_in",destination))
-    for key, location in state.get("floor_locations",{}).items():
+    for key, location in entries("floor_locations"):
         rows.relationships.add((key,"located_in",location))
-    for key, obj in state.get("objects", {}).items():
+    for key, obj in entries("objects"):
         rows.add(key,"object",obj["name"],obj["location"])
         rows.props(key, {k:obj[k] for k in ("integrity","discretionary") if k in obj})
         rows.props(key,{**obj.get("properties",{}),"material":obj["material"],
                         "condition":obj["condition"],"source":obj["source"]})
-    for flag, value in state["flags"].items():
+    for flag, value in entries("flags"):
         if flag.startswith("unlocked:"):
             rows.props(flag.split(":",1)[1], {"locked":not value})
         rows.props("player",{"flag."+flag:value})
-    for key, owner in state.get("item_owners", {}).items():
+    for key, owner in entries("item_owners"):
         rows.props(key,{"owner":owner})
         if owner not in {"broken","unknown","floor","consumed"}:
             rows.relationships.add((key,"owned_by",owner))
@@ -158,19 +169,24 @@ class Registry:
     def __init__(self, db, world_id, game_id):
         self.db, self.world_id, self.game_id = db, world_id, game_id
 
-    def sync(self, state, previous=None):
-        projection(state).write(self.db, "game", self.game_id,
-                                projection(previous) if previous is not None else None)
+    def sync(self, state, previous=None, *, changes=None):
+        if previous is not None and changes == {}:
+            return
+        prior = projection(previous, changes) if previous is not None else None
+        projection(state, changes).write(self.db, "game", self.game_id, prior)
 
     def incoming(self, target, relation):
-        sources = {row[0] for layer, scope in (("world",self.world_id),("game",self.game_id))
-                for row in self.db.execute(
-                    f"SELECT entity FROM {layer}_relationships WHERE {layer}_id=? AND target=? AND relation=?",
-                    (scope,target,relation))}
-        if relation == "located_in":
-            sources -= {r[0] for r in self.db.execute(
-                "SELECT entity FROM game_relationships WHERE game_id=? AND relation='located_in' AND target!=?",
-                (self.game_id,target))}
+        # Check location overrides only for authored entities at this destination.
+        rows = self.db.execute("""
+            SELECT w.entity FROM world_relationships w
+            WHERE w.world_id=? AND w.target=? AND w.relation=?
+              AND (w.relation!='located_in' OR NOT EXISTS (
+                   SELECT 1 FROM game_relationships g WHERE g.game_id=?
+                   AND g.entity=w.entity AND g.relation='located_in'))
+            UNION ALL
+            SELECT entity FROM game_relationships WHERE game_id=? AND target=? AND relation=?
+        """, (self.world_id, target, relation, self.game_id, self.game_id, target, relation))
+        sources = {row[0] for row in rows}
         if relation == "attached_to":
             return {key for key, row in self.records(sources).items()
                     if (relation,target) in row["relationships"]}
@@ -183,12 +199,13 @@ class Registry:
         result = {}
         if not ids:
             return result
+        selected = json.dumps(sorted(ids))
         for layer, scope in (("world",self.world_id),("game",self.game_id)):
             for table in ("entities","properties","relationships"):
                 for key, a, b in self.db.execute(
                         f"SELECT entity,{column_pair(table)} FROM {layer}_{table} "
                         f"WHERE {layer}_id=? AND entity IN (SELECT value FROM json_each(?))",
-                        (scope,json.dumps(sorted(ids)))):
+                        (scope, selected)):
                     record = result.setdefault(key,dict(id=key,properties={},relationships=[]))
                     if table == "entities":
                         record.update(kind=a,name=b)
@@ -223,7 +240,9 @@ class Registry:
             home = world.get("features",{}).get(item,{}).get("attachment",{}).get("location")
             if here in (home,location):
                 ids.add(item)
-        records = self.records(ids)
+        # Player flags, relationships and dynamic props come from the current snapshot.
+        # Reading them again would load distant state and stale pre-resolution records.
+        records = self.records({k for k in ids if k != "player" and k not in state.get("objects", {})})
         room = dict(world["locations"][here])
         room.update({k:v for k,v in records[here]["properties"].items() if k in room})
         room["hard_surfaces"] = {r["name"]:r["properties"]["material"] for r in records.values()

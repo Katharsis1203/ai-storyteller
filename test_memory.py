@@ -1,6 +1,6 @@
 import unittest
 
-from memory import Memory, WINDOW, scene_history
+from memory import Memory, WINDOW, local_history, scene_history
 
 
 class MemoryTests(unittest.TestCase):
@@ -27,6 +27,17 @@ class MemoryTests(unittest.TestCase):
                  [{"command":{"type":"move"}}], [{"scene_note":"Old room"}]]
         self.assertEqual(scene_history(messages,turns),["He nods."])
         self.assertEqual(len(scene_history(messages*4,[[{}]]*16)),WINDOW//2)
+
+    def test_unresolved_inventory_and_stale_totals_do_not_return_as_context(self):
+        messages = [dict(role="assistant", content="The room is quiet."),
+                    dict(role="user", content="I collect the ribbon."),
+                    dict(role="assistant", content="You pocket the ribbon.")]
+        turns = [[{"status":"narrative_only", "unresolved_effects":["Collect ribbon"]}]]
+        self.assertEqual(local_history(messages, turns), messages[:1])
+        self.assertEqual(scene_history(messages, turns), [])
+        self.state.update(health=96, max_health=100)
+        summary = "You hit the wall. You lost 1 HP, bringing your health to 95/100. A bell rings."
+        self.assertEqual(self.view().filter_summary(summary), "You hit the wall. A bell rings.")
 
     def test_merge_and_visibility(self):
         view = self.view("The wooden sword is dry. The cache is red. The guard is cold.",

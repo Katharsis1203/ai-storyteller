@@ -1,0 +1,46 @@
+#journal {margin-top:15px; padding:0; --inset:18px}
+#journal summary {display:flex; align-items:center; gap:10px; padding:17px var(--inset); color:var(--ink); font:21px/1.25 var(--serif)}
+#journal summary::-webkit-details-marker {display:none}
+#journal summary:hover, #journal summary svg {color:var(--gold)}
+#journal summary .chevron {margin-left:auto; color:var(--muted); width:16px}
+#journal[open] .chevron {transform:rotate(180deg)}
+#journal-update {color:var(--gold); margin-left:auto; font:12px/1.3 "Segoe UI",system-ui,sans-serif}
+#journal [role="tablist"] {display:flex; border-bottom:1px solid var(--line); padding:0 10px; gap:4px}
+#journal [role="tab"] {flex:auto; color:var(--muted); font-size:13px; padding:6px 3px 10px; border-bottom:2px solid transparent; margin-bottom:-1px}
+#journal [role="tab"][aria-selected="true"] {color:var(--gold); border-color:currentColor}
+#journal [role="tab"]:hover {color:var(--ink)}
+#journal [role="tabpanel"] {
+  max-height:clamp(140px, calc(100dvh - var(--header-height) - 336px), 355px);
+  padding:16px var(--inset) 18px;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#465466 transparent;
+  color:#ced5dd;
+  font-size:14px;
+  line-height:1.5;
+}
+#journal [role="tabpanel"]:focus-visible {outline-offset:-2px}
+#journal h3 {font-size:11px; text-transform:uppercase; letter-spacing:.11em; color:var(--muted); font-weight:600; margin:0 0 8px; display:flex; align-items:center; gap:10px}
+#journal h3::after {content:""; flex:1; height:1px; background:var(--line)}
+#journal ul+h3 {margin-top:16px}
+#journal ul {list-style:none; margin:0; padding:0}
+#journal li {display:flex; gap:8px; align-items:flex-start}
+#journal li+li {margin-top:9px}
+#journal li svg {color:var(--gold); margin-top:2px; width:16px; height:16px}
+#journal li[data-kind="gain"] svg {color:#97d4ae}
+#journal li[data-kind="loss"] svg, #journal li[data-kind="warning"] svg {color:#ff9e8f}
+#journal li[data-kind="person"] svg {color:#92cfc8}
+#journal li[data-kind="travel"] svg {color:#abc3df}
+#journal .journal-empty {color:var(--muted); margin:0; font-size:14px; font-style:italic}
+#older-events {font-size:13px; color:var(--gold); margin-top:12px; padding:6px 0}
+#older-events:hover {text-decoration:underline}
+@media(max-width:970px) {
+  #journal {--inset:14px}
+  #journal [role="tablist"] {padding:0 5px}
+  #journal-update {font-size:11px}
+}
+@media(max-width:780px) {
+  #journal {order:1; margin:0; --inset:16px}
+  #journal summary {font-size:18px; padding:13px var(--inset)}
+  #journal [role="tabpanel"] {max-height:285px}
+}

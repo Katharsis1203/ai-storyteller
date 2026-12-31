@@ -8,7 +8,7 @@ A childhood memory once elicited a repeat of a purchase, injury and transfer. Th
 
 ## Current behaviour
 
-`generate_turn` supplies filtered world data, one continuity summary or the opening, current backend results and the player's exact action last. `NarratedTurn` allows narration up to 8,000 characters and a replacement summary up to 1,800 characters. Extra fields fail validation.
+`generate_turn` supplies filtered world data, a filtered continuity summary and optional scene notes, current backend results and the player's exact action last. `NarratedTurn` allows narration up to 8,000 characters and a replacement summary up to 1,800 characters. Extra fields fail validation.
 
 A request to Vesper once produced a whispered vow the player never spoke. The narrator also described the door as open before the appeal. The new projection separates player input from mechanical events. A stationary turn starts with the current room. Travel supplies a departure description and marks the destination as the arrival scene.
 
@@ -27,6 +27,8 @@ A watchroom arrival was once narrated in reverse. Travel now supplies the resolv
 A warden accepted a contest, then a quiet turn replaced the agreement with a list of unchanged equipment. The narrator now receives up to six recent committed observations from the current room when NPCs are present. New replies can supply a short public scene_note. Older saves and replies without a usable note fall back to excerpts of actual narration. Notes are stored with outcomes, capped at 240 characters each and filtered against current facts. Travel ends the window. Rejected attempts and unchosen reaction buttons are excluded.
 
 These observations are soft context. They cannot change ownership, grant access, or establish that every nearby NPC witnessed an event. Individual long-term memories remain separate. The summary prompt asks for active agreements, who acted, and whose move is next. A settled challenge_status suppresses further direction buttons for that exchange. Explicit decisions in the summary can supply a missing status.
+
+[The narration plan](../narration_prompt.py) selects descriptive fields, removes repeated consequences and requests optional replies only where useful. Its scope controls which edits are accepted. A contradictory summary can be replaced while retaining accurate prose. [Scripted demo narration](../demo_narration.py) is separate.
 
 ## Worked example
 

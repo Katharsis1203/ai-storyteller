@@ -3,6 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Playtest · AI Storyteller</title>
+<link rel="stylesheet" href="/assets/passages.css">
+<script src="/assets/passages.js"></script>
 <style>
 :root{color-scheme:dark;font:15px/1.55 system-ui;background:#12171c;color:#ebe6dc;--muted:#a8b4b0;--gold:#d5b982;--line:#394643}
 [hidden]{display:none!important}*{box-sizing:border-box}body{max-width:1040px;padding:32px 20px;margin:auto}h1{font:38px Georgia;margin:4px 0 12px}h2,small{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
@@ -92,7 +94,15 @@ function record(action){
   const failed=game.last_changes?.outcomes?.some(o=>o.status==='blocked');
   if(failed)blocked++;
   for(const [tag,text] of [['small','Turn '+game.revision+' · '+game.state.location+(failed?' · Blocked':'')],['div',action],['p',game.messages.at(-1).content]]){
-    const node=document.createElement(tag);node.textContent=text;if(failed&&tag==='small')node.className='blocked';entry.append(node);
+    const node=document.createElement(tag);
+    if(tag==='small') {
+      node.textContent=text;
+      if(failed)node.className='blocked';
+    } else {
+      if(tag==='div')node.className='player-action';
+      renderPassage(node,text);
+    }
+    entry.append(node);
   }
   $('log').prepend(entry);$('log').scrollTop=0;
 }
@@ -121,12 +131,12 @@ async function play(){
       const revision=game.revision;
       statusLine('Playing '+(done+1)+' of '+(done+queue.length)+' · '+action);
       if(!request||request.action!==action)request={action,revision,playtest:true,request_id:crypto.randomUUID()};
-      game=await api(base+'/turn',request);
+      game=await api(base+'/turn?recent=true',request);
       const proposal=game.pending_action;
       if(proposal){
         if(proposal.status==='awaiting_confirmation'&&$('auto').checked&&!pausing){
           statusLine('Confirming test preview · '+action);
-          game=await api(base+'/pending/'+proposal.id,{decision:'confirm'});
+          game=await api(base+'/pending/'+proposal.id+'?recent=true',{decision:'confirm'});
         }else{
           throw Error((proposal.question||'Confirmation needed.')+' Edit the first line or enable auto-confirm, then resume.');
         }

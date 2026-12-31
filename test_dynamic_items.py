@@ -3,6 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import engine
+import objects
 import rules
 import test_app
 import test_registry
@@ -25,6 +26,58 @@ class DynamicItemTests(TestCase):
             result = self.act("/wait")
         self.assertEqual(post.call_count,1)
         return result
+
+    def test_personal_sample_uses_pickup_and_survives_transfer(self):
+        action = "i pull out a patch of my hair and add it to my inventory"
+        reply = test_app.StorytellerTests.reply(self, dict(
+            narration="You gather a tuft of hair and hold it.", summary="A tuft of hair collected."))
+        with patch.dict(os.environ, STORYTELLER_MODE="groq", GROQ_API_KEY="fixture"), patch.object(
+                engine.httpx, "post", side_effect=[reply]) as post:
+            state = self.act(action)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(self.game["last_changes"]["outcomes"][0]["command"]["type"], "pickup")
+        self.assertEqual(state["inventory"], ["tuft_of_hair"])
+        self.assertEqual(state["item_owners"]["tuft_of_hair"], "player")
+        self.assertEqual(self.reg.get_property("tuft_of_hair", "material"), "hair")
+        self.assertEqual(self.game["journal"]["turns"][0]["entries"][0]["text"],
+                         "Tuft of hair added to inventory.")
+        self.assertEqual(self.act("I pluck a strand of my own hair and keep it."), state)
+        given = self.act("Give the tuft of hair to the rat")
+        self.assertEqual(given["inventory"], [])
+        self.assertIn("tuft_of_hair", self.reg.incoming("pipkin", "owned_by"))
+        self.assertNotEqual(given["item_owners"]["tuft_of_hair"], "pipkin")
+
+    def test_personal_material_requires_a_real_source_and_an_immediate_action(self):
+        for text in ("I pull my hair", "I might pull out a patch of my hair",
+                     "I do not pluck my hair", "I pluck the rat's hair",
+                     '"I pull out my hair"', "I take my key", "I pull out my gold"):
+            self.assertIsNone(objects.personal_sample(text, engine.WORLD), text)
+        world = dict(engine.WORLD, personal_materials={"plumage":"feather"})
+        state = self.game["state"]
+        command = dict(type="pickup", target="feather")
+        result = rules.resolve_commands(state, [command], world, action="I pluck a piece of my plumage.")
+        self.assertEqual(result.state["inventory"], ["feather"])
+        self.assertIsNone(objects.personal_sample("I pluck my hair.", world))
+        invented = dict(type="pickup", target="tuft_of_hair", discovery=dict(name="tuft of hair"))
+        result = rules.resolve_commands(state, [invented], engine.WORLD, action="I imagine plucking my hair.")
+        self.assertEqual(result.state, state)
+
+    def test_unresolved_inventory_claim_cannot_survive_narration_or_promotions(self):
+        text = "I conjure a ribbon and add it to my inventory."
+        reply = test_app.StorytellerTests.reply
+        first = reply(self, {"actions":[dict(label="Conjure ribbon", evidence=text,
+            classification="unsupported", explanation="Cannot conjure an item.", command=None)]})
+        second = reply(self, dict(narration="You slip the ribbon into the pocket of your shirt, noting its presence in your inventory.",
+                                  summary="Ribbon added to inventory.",
+                                  new_items=[dict(name="ribbon",placement="player")]))
+        with patch.dict(os.environ, STORYTELLER_MODE="groq", GROQ_API_KEY="fixture"), patch.object(
+                engine.httpx,"post",side_effect=[first,second]):
+            state = self.act(text)
+        self.assertEqual(state["inventory"], [])
+        self.assertNotIn("ribbon", state["objects"])
+        self.assertNotIn("pocket", self.game["messages"][-1]["content"])
+        self.assertNotIn("added to inventory", self.game["summary"])
+        self.assertFalse(self.game["journal"]["turns"])
 
     def test_introduce_pickup_carry_give(self):
         self.act("Pray to Vesper and leave the cell")

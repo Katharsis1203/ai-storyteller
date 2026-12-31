@@ -8,6 +8,7 @@ from relationships import placement
 from perception import clean_history, visible_world
 
 WINDOW = 12
+HEALTH_TOTAL = re.compile(r"\b(?:health|hp)\b[^\d.!?\n]{0,28}(\d+)\s*/\s*(\d+)\b", re.I)
 VALUES = {
     "moisture": "dry damp wet soaked",
     "temperature": "cold cool warm hot",
@@ -21,38 +22,67 @@ WORDS = "|".join(PROPERTY)
 CLAIM = re.compile(r'["“”]|\b(?:says?|asks?|claims?|mentions?|perhaps|seems?|was|were|may|looks?)\b', re.I)
 
 
-def local_state(state, scene):
-    """Limit model-facing ownership and object lists to this room and inventory."""
+def local_state(state, scene, action=""):
+    """Select model-visible fields explicitly so future private fields stay local."""
+    here = state["location"]
     held = set(state["inventory"])
-    objects = {k:v for k,v in state["objects"].items()
-               if k in held or v["location"] == state["location"]}
+    objects = {k: v for k, v in state["objects"].items() if k in held or v["location"] == here}
     relevant = set(scene.get("items", {})) | held | set(objects)
-    local_hp = {npc["id"]:health(npc, state) for npc in zone.actors(scene, state)
+    local_hp = {npc["id"]: health(npc, state) for npc in zone.actors(scene, state)
                 if npc["id"] in state.get("actor_health", {})}
-    return {**{k:v for k,v in state.items() if k not in ("floor_locations","actor_locations","actor_health","npc_state")},
-            **({"actor_health":local_hp} if local_hp else {}), "objects":objects,
-            "flags":zone.local_flags(state,scene) if "_zone" in scene else state["flags"],
-            "item_owners":{k:v for k,v in state["item_owners"].items() if k in relevant}}
+    current = {k: state[k] for k in ("location", "silver", "health", "max_health", "inventory") if k in state}
+    current["objects"] = objects
+    current["flags"] = zone.local_flags(state, scene) if "_zone" in scene else state["flags"]
+    current["item_owners"] = {k: state["item_owners"][k] for k in sorted(relevant) if k in state["item_owners"]}
+    if local_hp:
+        current["actor_health"] = local_hp
+    if state.get("relationships"):
+        relevant.update(n["id"] for n in scene.get("npcs", ())
+                        if state.get("actor_locations", {}).get(n["id"], n["location"]) == here)
+        for spec in zone.config(scene, here).get("mechanisms", {}).values():
+            if requirement := spec.get("requires_relationship"):
+                relevant.add(requirement["target"])
+        links = {key: value for key, value in state["relationships"].items()
+                 if key in relevant or re.search(r"\b" + re.escape(key.replace("_", " ")) + r"\b", action, re.I)}
+        if links:
+            current["relationships"] = links
+    return current
+
+
+def _local_turns(messages, recent):
+    """Pair assistant messages with newest-first outcomes, stopping at real travel."""
+    turns = iter(recent)
+    outcomes = ()
+    skip = False
+    for message in reversed(messages):
+        if message["role"] == "assistant":
+            outcomes = next(turns, None)
+            skip = any(o.get("status") == "blocked" or o.get("unresolved_effects") for o in outcomes or ())
+            if not skip and any(o.get("command", {}).get("type") == "move" for o in outcomes or ()):
+                break
+        if not skip:
+            yield message, outcomes
+
+
+def local_history(messages, recent):
+    """Unresolved attempts and a former room's props cannot establish local facts."""
+    return [m for m, _ in _local_turns(messages, recent)][::-1]
 
 
 def scene_history(messages, recent):
-    """Recent committed prose, newest records first in recent, oldest first in output."""
-    prose = [m["content"] for m in messages if m["role"] == "assistant"]
+    """Prefer short scene notes. Fall back to excerpts on older saves."""
     notes = []
-    for text, outcomes in zip(reversed(prose), recent):
-        if any(o.get("command", {}).get("type") == "move" for o in outcomes):
-            break
-        if not text or any(o.get("status") == "blocked" for o in outcomes):
+    for message, outcomes in _local_turns(messages, recent):
+        if message["role"] != "assistant" or outcomes is None or not message["content"]:
             continue
-        # Keep openings (who acted) and endings (what they decided) on older saves.
-        note = outcomes[-1].get("scene_note") if outcomes else None
-        text = note or text
+        text = (outcomes and outcomes[-1].get("scene_note")) or message["content"]
         notes.append(text if len(text) <= 240 else text[:108] + " ... " + text[-125:])
     return list(reversed(notes[:WINDOW // 2]))
 
 
 class Memory:
     def __init__(self, world, state, known, messages):
+        self.health = (state.get("health"), state.get("max_health"))
         self.history = [dict(role=m["role"], content=clean_history(m["content"], world, known))
                         for m in messages[-WINDOW:]
                         if not (m["role"]=="user" and re.match(r"^/(?:force|reaction)\b",m["content"].strip(),re.I))]
@@ -138,7 +168,11 @@ class Memory:
                    self.facts[key][prop] == value for key, prop, value in self.observations(text))
 
     def filter_summary(self, text):
-        # A rolling summary cannot renew an expired observation.
+        # A rolling summary cannot renew an expired observation or override saved HP.
+        def current_health(sentence):
+            return None in self.health or all(
+                (int(hp), int(maximum)) == self.health for hp, maximum in HEALTH_TOTAL.findall(sentence))
+
         return " ".join(s for s in re.split(r"(?<=[.!?])\s+|\n+", text)
-                        if all(self.facts.get(k, {}).get(p) == v
+                        if current_health(s) and all(self.facts.get(k, {}).get(p) == v
                                for k, p, v in self.observations(s)))

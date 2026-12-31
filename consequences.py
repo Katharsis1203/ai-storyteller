@@ -5,6 +5,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from force import surface_profile
 
 
+CONTACT_SOUND = {
+    "iron": "A metallic clang rings out.",
+    "wood": "A hollow knock sounds.",
+    "stone": "A dull thud echoes.",
+    "brick": "A hard knock sounds.",
+    "ceramic": "A sharp clack sounds.",
+    "glass": "A bright clink rings out.",
+}
+
+
 class ConsequenceProposal(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal["impact", "abrasion", "noise", "fall"]
@@ -12,9 +22,10 @@ class ConsequenceProposal(BaseModel):
 
 
 def reactions(command, world, state):
-    feature = (world.get("features", {}).get(command.get("target"), {})
-               if command["type"] in ("apply_force", "pickup", "throw") else {})
     trigger = command["type"]
+    target = command.get("source") if trigger == "extract" else command.get("target")
+    feature = (world.get("features", {}).get(target, {})
+               if trigger in ("apply_force", "pickup", "throw", "extract") else {})
     defaults = {}
     if trigger=="social" and command["response"]=="strike":
         npc=zone.present(world,state,command["actor"])
@@ -33,9 +44,7 @@ def reactions(command, world, state):
         profile = surface_profile(command,world,state)
         if profile and method in {"strike","charge","throw"}:
             material,_ = profile
-            sound = {"iron":"A metallic clang rings out.", "wood":"A hollow knock sounds.",
-                     "stone":"A dull thud echoes.", "brick":"A hard knock sounds."}
-            defaults["noise"] = {"description":sound[material]}
+            defaults["noise"] = {"description":CONTACT_SOUND.get(material, "A knock sounds.")}
             if method=="charge" or (method=="strike" and not command.get("tool")):
                 defaults["impact"] = {"surface":command["target"],
                     "severity":"minor" if command["method"]=="charge" or command.get("effort")=="maximum" else "trivial"}
@@ -43,11 +52,11 @@ def reactions(command, world, state):
             **feature.get("reactions", {}).get(trigger, {})}
 
 
-def assess(command, world, state, changes, guide, proposals, before):
+def assess(command, world, state, guide, proposals, before):
     """Resolve once after the primary action, on the same provisional state."""
     results = []
     for kind, rule in reactions(command, world, before).items():
-        if rule.get("requires_detachment") and changes.get("item_owners", {}).get(command["target"], {}).get("after") != "floor":
+        if rule.get("requires_detachment") and not newly_detached(command, before, state):
             results.append({"kind":kind, "status":"excluded", "message":"The attachment held."})
             continue
         if kind == "noise":
@@ -62,3 +71,9 @@ def assess(command, world, state, changes, guide, proposals, before):
             results.append({"kind":proposal["kind"], "status":"excluded",
                             "message":"No matching rule for this action and target."})
     return results
+
+
+def newly_detached(command, before, after):
+    """Only the targeted ownership edge matters, no need for a full snapshot diff."""
+    target = command.get("target")
+    return (target not in before["item_owners"] and after["item_owners"].get(target) == "floor")

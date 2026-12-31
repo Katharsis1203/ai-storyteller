@@ -11,10 +11,10 @@ Reaching Salt Quay is a gameplay milestone. Development continues inside the pri
 | State and retrieval | Shared definitions, indexed relationships, save overlays, local context, temporary observations | Retrieve related facts and mechanics under an operation-specific budget |
 | Interpretation | Typed proposals, grounded intent, bounded modifiers, compact location guide | Measure paraphrase accuracy and missed creative solutions |
 | Travel and access | Adjacent exits, barriers, guarded portable items, capability checks | Reuse the same obstacle in several settings |
-| NPCs | Local social judgement, persistent hostility, grants, agreed assistance and equipped strikes | Separate personal observations, beliefs and learned expectations |
+| NPCs | Local social judgement, private memories, opinions, grants, agreed assistance and equipped strikes | Separate personal observations, beliefs and learned expectations |
 | Physics | Material resistance, force chains, injury benchmarks, promoted props | Derive capabilities from shape, material and impairment |
 | Events and perception | Selected contact sounds and player discovery filters | Register a scream independently of a mechanical command |
-| Performance | Reported model usage and call timing, bounded pre-turn dialogue | Benchmark long saves and paginate the UI archive |
+| Performance | Reported model usage and call timing, bounded history, [local benchmark](overhaul.md) | Track live request latency and diagnostic growth on long saves |
 
 ## Roadmap
 

@@ -10,6 +10,8 @@ Repeating a submission after a timeout could otherwise apply its effects twice. 
 
 SQLite stores `games`, `messages`, `turn_changes`, `turn_requests`, `pending_actions`, `debug_attempts` and `state_events`. Six [registry tables](registry.md) hold shared definitions and per-save changes. A supplied request ID identifies one payload within one game. Reuse with different input conflicts. A successful duplicate returns the current save. An update checks the expected revision inside the save transaction.
 
+[Storage](../storage.py) creates a per-save discovery index once from existing turn outcomes and an index for the last health change. New discoveries are written with the turn. [Attempts](../attempts.py) reserves a request and records its initial diagnostic together. A failed revised action leaves the old proposal intact. Full debug exports read save, attempts and events in one snapshot. See [pipeline tests](../test_pipeline.py).
+
 ## Worked example
 
 The player confirms a throw, then narration fails. The stored proposal can be retried without interpreting the text again. A successful root owns its child tree. Replaying child nodes separately would double-count effects.

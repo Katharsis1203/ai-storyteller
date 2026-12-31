@@ -2,7 +2,9 @@
 
 The player describes an attempt. The interpreter proposes requests, the backend decides what changes, and the narrator describes the result. Start with [the turn lifecycle](turns.md) or the [installation guide](../README.md).
 
-**Snapshot** · 24 December 2026 · App 0.6.0 · Rules `introductions-1`
+**Snapshot** · 29 December 2026 · App 0.7.0 · Rules `resolution-2`
+
+[Architecture review, component ownership, benchmarks and remaining debt](overhaul.md)
 
 ## Prison development phase
 
@@ -85,7 +87,7 @@ These chapters describe future behaviour. The existing [consequence rules](conse
 
 Each chapter records the design problem, current implementation, a worked case and a test. The development notes describe the reasons for changes observed during prototyping. They do not reconstruct a dated commit history.
 
-When a behaviour changes, update the relevant chapter and add a regression example that would fail under the old behaviour. Link new chapters here. Keep planned features separate from the implemented contract. The broader design includes dice checks, world time and relational NPC memory. Those systems remain proposals.
+When a behaviour changes, update the relevant chapter and add a regression example that would fail under the old behaviour. Link new chapters here. Keep planned features separate from the implemented contract. Dice checks, world time and active sensory events remain proposals. NPC memories and opinions are already stored per save.
 
 From the project root, run `python -m unittest -q` in the virtual environment. To select a chapter's test, use `python -m unittest -v -k test_chain_inheritance_is_scoped_to_ancestors` with the relevant test name. The suite uses simulated model replies. It does not measure live model accuracy.
 

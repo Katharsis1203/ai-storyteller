@@ -1,5 +1,6 @@
 """Ground ordinary objects in local descriptions and persist only meaningful changes."""
 import re
+from relationships import assign_item, place_on_floor
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
@@ -108,14 +109,15 @@ def reserved(world):
     return {item_key(n) for n in names}
 
 
-def available_key(name, state, world):
+def available_key(name, state, world, *, derived_from=None):
     key = item_key(name)
     unavailable = world.get("_reserved_items")
     if unavailable is None:
         unavailable = reserved(world)
     # A short reference to an already promoted object must not create a second copy.
     variants = {item_key(phrase) for phrase in item_phrases(name)}
-    if any(stored in variants or key in stored.split("_") or stored in key.split("_")
+    if any(stored in variants or (stored != derived_from and
+           (key in stored.split("_") or stored in key.split("_")))
            for stored in state["objects"]):
         return None
     if not key or key in unavailable or key in state["item_owners"] or key in state["objects"]:
@@ -140,8 +142,8 @@ def material_family(material):
     return material.casefold()
 
 
-def eligible(name,world,state):
-    if not available_key(name,state,world):
+def eligible(name,world,state, *, derived_from=None):
+    if not available_key(name,state,world,derived_from=derived_from):
         return False
     words = set(item_key(name).split("_"))
     room = world["locations"][state["location"]]
@@ -153,6 +155,45 @@ def ordinary_find(key,prop):
     return bool(prop and item_key(prop["name"])==key and prop["size"] in ("small","medium")
                 and not re.search(r"\b(?:magic\w*|enchanted|legendary|keys?|money|coins?|gold|silver)\b",
                                   prop["name"]+" "+prop["material"],re.I))
+
+
+# These are available body materials. The interpreter names the resulting item.
+# Worlds can override them and optionally supply defaults for exact shortcut phrases.
+PERSONAL_MATERIALS = ("hair", "sweat", "saliva", "tears")
+SAMPLE = re.compile(
+    r"(?:i )?(?:pull out|pluck(?: out)?|tug out|yank out|gather|collect|take|remove) "
+    r"(?:(?:a|one|some(?: of)?|a few) )?(?:(?:small )?(?P<unit>patch|tuft|lock|clump|strand|strands|piece|handful) of )?"
+    r"my (?:own )?(?P<material>[\w -]{2,36}?)"
+    r"(?:,? (?:and |then |and then )(?:i )?(?:"
+    r"(?:keep|save|collect|pocket) (?:it|them)|"
+    r"(?:put|add|place|store|slip) (?:it|them) (?:in|into|to) (?:my |the )?inventory))?")
+
+
+def personal_sample(text, world):
+    """Recognise an entire, present extraction. Merely mentioning a source is insufficient."""
+    phrase = " ".join(text.casefold().split()).rstrip(".!")
+    match = SAMPLE.fullmatch(phrase)
+    if not match:
+        return None
+    material = match["material"]
+    materials = world.get("personal_materials", PERSONAL_MATERIALS)
+    if material not in materials:
+        return None
+    name = materials.get(material) if isinstance(materials, dict) else None
+    if not name and material == "hair":
+        unit = match["unit"]
+        name = f"{unit if unit and unit != 'patch' else 'tuft'} of {material}"
+    if name:
+        return Prop(name=name, material=material).model_dump()
+
+
+def sample_options(action, world):
+    """Compound actions still go through normal interpretation and batch validation."""
+    options = {}
+    for clause in re.split(r"[.;!\n]+|,\s*then\s+|\s+and then\s+", action, flags=re.I):
+        if prop := personal_sample(clause, world):
+            options[item_key(prop["name"])] = prop
+    return options
 
 
 def prop_record(key,prop,state,source):
@@ -268,6 +309,20 @@ def deliveries(text, recipient="you"):
                 yield name
 
 
+def claims_acquisition(text):
+    """Detect completed pickups on turns where no acquisition was possible."""
+    prose = re.sub(r'["“][^"”]*["”]', ". ", text.casefold())
+    for sentence in re.split(r"[.!?;\n]", prose):
+        if re.search(r"\b(?:no|nothing|never|not|without|cannot|unable|if|might|could|would|"
+                     r"try|tries|attempt|attempts|fail|fails|wish|want|wanted)\b|n['’]t", sentence):
+            continue
+        if re.search(r"\b(?:you (?:now |successfully )?(?:pick up|collect|acquire|pocket|receive|obtain)"
+                     r"|(?:in|into|to) (?:your |the )?inventory|into (?:your |the )?pocket"
+                     r"|(?:hands|gives|passes) you)\b", sentence):
+            return True
+    return False
+
+
 def enforce_ownership(text, state, labels):
     """Replace only direct contradictions about a specific local, tracked object."""
     original = re.split(r"(?<=[.!?])\s+|\n+",text)
@@ -357,12 +412,7 @@ def break_object(state, target, material, source, world=None):
     record=promote(state,target,material,source,world)
     record["condition"]="broken"
     record["integrity"]=0
-    state.get("floor_locations", {}).pop(target, None)
-    if not state.get("floor_locations"):
-        state.pop("floor_locations", None)
-    state["item_owners"][target]="broken"
-    if target in state["inventory"]:
-        state["inventory"].remove(target)
+    assign_item(state, target, "broken")
     result=f"The {target} breaks."
     if material=="wood":
         part="leg" if target in {"stool","table","chair","bench"} else "splinter"
@@ -372,6 +422,6 @@ def break_object(state, target, material, source, world=None):
         state["objects"][key]={"name":f"Wooden {part} from the {target}", "material":"wood",
                                "location":state["location"],"condition":"intact","source":target,
                                "discretionary":[f"Broken off the {target.replace('_', ' ')}."]}
-        state["item_owners"][key]="floor"
+        place_on_floor(state, key)
         result+=f" A wooden {part} falls to the floor."
     return result

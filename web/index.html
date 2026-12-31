@@ -1,326 +1,173 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10151d">
 <title>AI Storyteller</title>
-<style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#12171c;color:#e8e5dc;--muted:#a5afa9;--line:#303a38;--gold:#d5b982;--panel:#1a2226}*{box-sizing:border-box}body{margin:0}button,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.5}button:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:4px}main{max-width:1180px;margin:auto;padding:28px 24px 40px}header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding-bottom:22px}.eyebrow{color:var(--gold);letter-spacing:.16em;font-size:11px;font-weight:650}h1{font-family:Georgia,serif;font-size:34px;font-weight:normal;margin:8px 0}h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;margin:0 0 16px;color:var(--gold)}.mode{font-size:12px;color:var(--muted)}.header-actions{display:flex;flex-direction:column;align-items:flex-end;gap:10px}.secondary{padding:9px 14px;border:1px solid #657267;border-radius:7px;background:transparent;color:#dddacf}#save-status{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}#save-status::before{content:"";width:6px;height:6px;border-radius:50%;background:#8bb69d}#save-status[data-kind="busy"]::before{background:var(--gold)}#save-status[data-kind="error"]::before{background:#e99383}.hud{display:grid;grid-template-columns:1.35fr .75fr 1.25fr .55fr;border:1px solid var(--line);background:var(--panel);border-radius:10px;margin-bottom:30px}.stat{padding:17px 21px;min-width:0}.stat+.stat{border-left:1px solid var(--line)}.stat-label{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}.stat-value{font-size:21px;color:#f0eadc;font-variant-numeric:tabular-nums}.unit,#health-condition{font-size:12px;color:var(--muted)}.health-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}progress{display:block;appearance:none;-webkit-appearance:none;width:100%;height:5px;border:none;border-radius:10px;background:#35413d;overflow:hidden;margin-top:10px;accent-color:#8cb69a}progress::-webkit-progress-bar{background:#35413d}progress::-webkit-progress-value{background:#8cb69a}progress::-moz-progress-bar{background:#8cb69a}progress[data-level="low"]{accent-color:#dfa180}progress[data-level="low"]::-webkit-progress-value{background:#dfa180}progress[data-level="low"]::-moz-progress-bar{background:#dfa180}.layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:32px;align-items:start}.story-column{min-width:0}#story{min-height:35vh}.passage{margin:0 0 30px;scroll-margin-top:20px}.passage-label{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.1em;margin-bottom:11px}.passage-text{white-space:pre-wrap;font:18px/1.85 Georgia,serif;margin:0}.player-action{border-left:2px solid #657c6b;padding:5px 0 5px 16px}.player-action .passage-text{font:14px/1.7 system-ui,sans-serif;color:#c2d2c4}aside{position:sticky;top:20px;min-width:0;display:grid;gap:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:19px}#inventory{list-style:none;margin:0;padding:0}#inventory li{padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}#inventory li:last-child{border:0;padding-bottom:0}#inventory li::before{content:"·";color:var(--gold);margin-right:10px}.panel-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.panel-heading h2{margin-bottom:12px}#log-count{font-size:10px;color:var(--muted);white-space:nowrap}#change-log{list-style:none;padding:0;margin:0;max-height:355px;overflow-y:auto;scrollbar-width:thin}.log-entry{padding:14px 0;border-bottom:1px solid var(--line)}.log-entry:last-child{border:0;padding-bottom:0}.log-entry a{color:var(--gold);font-size:11px;text-transform:uppercase;letter-spacing:.06em;text-decoration:none}.log-action{color:var(--muted);font-size:11px;margin:6px 0 8px;line-height:1.5;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.log-effects{list-style:none;margin:0;padding:0}.log-effects li{font-size:12px;line-height:1.7;overflow-wrap:anywhere}.gain{color:#a2c8ad}.loss{color:#e7ab96}.empty{color:var(--muted);font-size:12px;line-height:1.7;margin:0}details{color:var(--muted);font-size:12px}summary{cursor:pointer}details h2{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.65 ui-monospace,monospace}form{background:#12171c;padding-top:15px;border-top:1px solid var(--line)}label[for="action"]{display:block;color:var(--gold);text-transform:uppercase;letter-spacing:.12em;font-size:10px;margin-bottom:12px}.composer-row{display:flex;align-items:stretch;gap:10px}textarea{resize:vertical;min-height:86px;width:100%;min-width:0;border:1px solid #4a5953;background:#1a2226;border-radius:7px;padding:13px;color:#f2eee5;font-size:14px;line-height:1.6}#send{background:var(--gold);color:#181f20;border:0;border-radius:7px;padding:0 22px;font-weight:650;font-size:13px}.suggestions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.suggestions button{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:20px;padding:5px 11px;font-size:11px}#error{color:#f1ad99;white-space:pre-wrap;font-size:13px;line-height:1.7;margin-bottom:12px}#error:empty{display:none}#status{color:var(--muted);font-size:12px;min-height:20px;margin:12px 0 0}footer{color:#85928b;font-size:11px;margin-top:30px;line-height:1.7}@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr) 245px;gap:22px}.stat{padding:15px}}@media(max-width:680px){main{padding:22px 16px}h1{font-size:27px}header{gap:12px}.hud{grid-template-columns:1fr 1fr;margin-bottom:24px}.stat:nth-child(3){border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.layout{grid-template-columns:1fr}aside{position:static;grid-template-columns:1fr 1fr}.debug{grid-column:1 / -1}.passage-text{font-size:17px}#send{padding:0 17px}}@media(max-width:400px){aside{grid-template-columns:1fr}.header-actions{gap:8px}.secondary{font-size:12px}.panel{padding:16px}}
-.input-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.input-heading label[for="action"]{margin:0}select{max-width:190px;border:1px solid var(--line);border-radius:6px;padding:7px;background:var(--panel);color:#dddacf;font-size:12px}.inspection{margin-top:14px;padding:15px;border:1px solid #657c6b;border-radius:7px;background:var(--panel)}.inspection[hidden]{display:none}.inspection h2{margin-bottom:9px}.inspection p{white-space:pre-wrap;font-size:13px;line-height:1.7;margin:0}.export-note{color:var(--muted);font-size:10px;line-height:1.6;margin:9px 0 0}#export-report{width:100%;margin-top:16px;font-size:12px}
-.mechanics-actions{margin:12px 0}.mechanics-actions .suggestions{margin-bottom:10px}.backend-note{font-size:12px;line-height:1.7;color:#c6cdbd;border-left:2px solid var(--gold);padding-left:12px;margin-top:12px}.backend-note[hidden]{display:none}
-.pending-card{border:1px solid var(--gold);border-radius:8px;padding:18px;margin:18px 0;background:var(--panel)}.pending-card[hidden]{display:none}.pending-card p,.pending-card li{font-size:13px;line-height:1.7}.pending-card ul{padding-left:20px}.pending-buttons{display:flex;flex-wrap:wrap;gap:8px}.primary-small{border:0;border-radius:6px;background:var(--gold);color:#182022;padding:10px 14px;font-size:12px;font-weight:650}.backlog-panel{margin-top:28px}.backlog-intro{font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 16px}.process-entry{border-top:1px solid var(--line);padding:14px 0}.process-entry>summary{color:#e8e5dc;line-height:1.6;font-size:13px}.process-stage{margin:14px 0 0 12px;padding-left:14px;border-left:2px solid #51675b}.process-stage h3{font-size:12px;color:var(--gold);margin:0 0 7px}.process-stage p,.process-stage li{font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}.process-stage ul{padding-left:18px}.process-stage[data-status="error"]{border-color:#e99383}.process-data{margin-top:8px}.process-data summary{font-size:11px}#process-backlog{max-height:650px;overflow:auto}#export-backlog{font-size:11px}
-.header-actions{flex-wrap:wrap}#devoted{color:var(--gold)}#shortcuts:empty{display:none}#shortcuts button{border-color:var(--gold);color:var(--gold)}
-#reactions{margin-top:12px;border-top:1px solid #b69b6438;padding-top:10px}
-.reaction-title{font-size:13px;color:var(--gold);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
-.reaction-title span{font-size:12px;color:#abb3a9}
-#reaction-buttons button{white-space:normal;text-align:left;line-height:1.45;flex:1 1 155px}
-#reaction-buttons button:first-child{border-color:var(--gold);color:var(--gold)}
-</style>
+<link rel="stylesheet" href="/assets/reader.css">
+<script defer src="/assets/passages.js"></script>
+<script defer src="/assets/journal.js"></script>
+<script defer src="/assets/game.js"></script>
 </head>
-<body><main>
-<header><div><div class="eyebrow">AI STORYTELLER</div><h1 id="title">The Cell</h1><div id="mode" class="mode">Loading adventure…</div></div><div class="header-actions"><button id="new" class="secondary" type="button">New game</button><button id="devoted" class="secondary" title="Start a test save with a talking rat and devotion to Vesper" type="button">Devoted test</button><a class="secondary" style="text-decoration:none" href="/playtest" target="_blank" rel="noopener">Playtest</a><button id="resume" type="button" class="secondary" hidden>Return to previous save</button><span id="save-status" data-kind="busy" role="status">Loading…</span></div></header>
-<section class="hud" aria-label="Character status">
-<div class="stat"><span class="stat-label">Health</span><div class="health-heading"><span id="health-value" class="stat-value">—</span><span id="health-condition"></span></div><progress id="health-bar" max="100" value="0" aria-label="Health"></progress></div>
-<div class="stat"><span class="stat-label">Purse</span><span id="silver-value" class="stat-value">—</span> <span class="unit">silver</span></div>
-<div class="stat"><span class="stat-label">Location</span><span id="location-value" class="stat-value">—</span></div>
-<div class="stat"><span class="stat-label">Turn</span><span id="turn-value" class="stat-value">—</span></div>
-</section>
-<div class="layout"><section class="story-column" aria-label="Adventure"><div id="story" aria-live="polite"></div><div id="error" role="alert"></div><section id="pending-panel" class="pending-card" hidden aria-label="Clarify intended action"><h2 id="pending-title">Confirm your intended actions</h2><p id="pending-question"></p><ul id="pending-requests"></ul><p id="pending-effects"></p><div class="pending-buttons"><button id="confirm-pending" type="button" class="primary-small">Make these attempts</button><button id="revise-pending" type="button" class="secondary">Revise input</button><button id="cancel-pending" type="button" class="secondary">Cancel</button></div></section>
-<form id="turn"><div class="input-heading"><label for="action">Your next move</label><select id="intent" aria-label="Input mode"><option value="story">Story action</option><option value="inspect">Ask about stats · no turn</option></select></div><div class="composer-row"><textarea id="action" placeholder="Speak, act, or take a moment to observe…" maxlength="2000" required></textarea><button id="send">Act</button></div><section id="reactions" hidden aria-label="Direct a reaction"><div class="reaction-title">Direct the scene <span>Optional · uses one turn</span></div><div class="suggestions" id="reaction-buttons"></div></section><div id="shortcuts" class="suggestions"></div><div id="cell-actions"><div class="suggestions"><button type="button" data-action="Look around">Look around</button><button type="button" data-action="I listen in the dark.">Listen</button><button type="button" data-action="I feel along the wall.">Feel the wall</button><button type="button" data-action="Wait">Wait</button></div></div>
-<details id="zone-hints" style="margin-top:12px"><summary>Known surroundings</summary><ul id="zone-actions"></ul></details>
-<div id="inn-actions" hidden><div class="suggestions"><button type="button" data-action="Ask the messenger why I was chosen">Ask the messenger</button><button type="button" data-action="/buy meal">Buy a meal</button><button type="button" data-action="Wait">Wait</button></div><details class="mechanics-actions"><summary>Supported actions · backend rules</summary><div class="suggestions"><button type="button" data-action="/buy meal">Meal · 2 silver</button><button type="button" data-action="/buy beer 2">Two beers · 2 silver</button><button type="button" data-action="/give longsword senna">Give sword to Senna</button><button type="button" data-action="/return longsword senna">Ask for sword back</button><button type="button" data-action="/take letter">Take letter</button><button type="button" data-action="/accept challenge">Accept challenge</button><button type="button" data-action="/injury stub_toe">Stub toe · −1 HP</button><button type="button" data-action="/injury paper_cut">Paper cut · −1 HP</button><button type="button" data-action="/injury hot_kettle">Hot kettle · −5 HP</button><button type="button" data-action="/heal leaf">Elara's leaf · +2 HP, single-use</button><button type="button" data-action="/rest">Rest · up to +5 HP</button></div><p class="export-note">Buttons fill the action box. Press Act to submit. Freeform text without a recognized action changes no backend values.</p></details></div><p id="mechanics-feedback" class="backend-note" hidden></p><p id="status" role="status"></p><section id="inspection" class="inspection" hidden aria-label="Stats answer"><h2>Stats answer · no turn used</h2><p id="inspection-text"></p></section></form></section>
-<aside><section class="panel" aria-label="Inventory"><h2>Inventory</h2><ul id="inventory"><li>Loading…</li></ul></section>
-<section class="panel" aria-label="Change log"><div class="panel-heading"><h2>Change log</h2><span id="log-count"></span></div><p id="log-empty" class="empty">Changes to health, silver, items and story progress will appear here, labelled by turn.</p><ol id="change-log"></ol><button id="export-report" class="secondary" type="button">Export debug report</button><p class="export-note">Downloads this session’s story, model replies and saved changes as JSON. API keys are redacted.</p></section>
-<details class="panel debug"><summary>Inspect saved state</summary><p id="app-version"></p><h2>Current state</h2><pre id="state"></pre><h2>Last saved changes</h2><pre id="changes"></pre><h2>Continuity memory</h2><pre id="memory"></pre></details></aside></div>
-<section class="panel backlog-panel" aria-label="Process backlog"><div class="panel-heading"><h2>Process backlog</h2><button id="export-backlog" type="button" class="secondary">Download readable log</button></div><p class="backlog-intro">Inputs, reported interpretations, filled requests, and backend decisions for every attempt. These are observable stage summaries; the detailed JSON report also contains the model calls.</p><div id="process-backlog"></div></section><footer>Progress and the change log save after each completed turn.</footer>
-</main><script>
-let world, game, pending = false, submission = null;
-const el = id => document.getElementById(id);
-const humanize = text => text.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
-const signed = number => number > 0 ? `+${number}` : `−${Math.abs(number)}`;
-async function api(path, options = {}) {
-  const response = await fetch(path, {headers: {'Content-Type': 'application/json'}, ...options});
-  const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
-  return data;
-}
-function saveStatus(text, kind) { el('save-status').textContent = text; el('save-status').dataset.kind = kind; }
-function busy(value) {
-  pending = value;
-  document.querySelectorAll('button, #action, #intent').forEach(control => { control.disabled = value; });
-  el('turn').setAttribute('aria-busy', String(value));
-  if (value) saveStatus('Working…', 'busy');
-}
-function effectsFor(changes) {
-  const effects = [];
-  for (const [field, unit] of [['health', 'health'], ['silver', 'silver']]) {
-    if (changes[field]) {
-      const {before, after} = changes[field];
-      effects.push({text: `${signed(after - before)} ${unit} · ${before} → ${after}`, kind: after > before ? 'gain' : 'loss'});
-    }
-  }
-  for (const item of changes.added_items || []) effects.push({text: `${game.item_names?.[item] || world.items[item] || humanize(item)} added`, kind: 'gain'});
-  for (const item of changes.removed_items || []) effects.push({text: `${game.item_names?.[item] || world.items[item] || humanize(item)} removed`, kind: 'loss'});
-  if (changes.location) effects.push({text: `Location: ${world.locations[changes.location.after]?.name || changes.location.after}`, kind: ''});
-  for (const {after} of Object.values(changes.objects || {})) {
-    effects.push({text: `${after.name} · ${humanize(after.condition)}`, kind: after.condition === 'broken' ? 'loss' : ''});
-  }
-  for (const [flag, value] of Object.entries(changes.flags || {})) effects.push({text: `${humanize(flag)}: ${value.after ? 'Yes' : 'No'}`, kind: ''});
-  for (const [item, value] of Object.entries(changes.item_owners || {})) effects.push({text: `${game.item_names?.[item] || world.items[item] || humanize(item)}: ${humanize(value.before || 'unknown')} → ${humanize(value.after)}`, kind: ''});
-  return effects;
-}
-function showLog() {
-  el('change-log').replaceChildren();
-  const records = (game.change_log || []).filter(record => Object.keys(record.changes).length > 0 || (record.outcomes || []).some(o => o.status === 'blocked'));
-  el('log-empty').hidden = records.length > 0;
-  el('log-count').textContent = records.length ? `${records.length} ${records.length === 1 ? 'entry' : 'entries'}` : '';
-  for (const record of [...records].reverse()) {
-    const entry = document.createElement('li'); entry.className = 'log-entry'; entry.dataset.turn = record.revision;
-    const link = document.createElement('a'); link.href = `#turn-${record.revision}`; link.textContent = `Turn ${record.revision}`;
-    const action = document.createElement('p'); action.className = 'log-action'; action.textContent = record.action; action.title = record.action;
-    const effects = document.createElement('ul'); effects.className = 'log-effects';
-    for (const effect of effectsFor(record.changes)) { const line = document.createElement('li'); line.textContent = effect.text; line.className = effect.kind; effects.append(line); }
-    for (const outcome of record.outcomes || []) { if (outcome.status === 'blocked' && !outcome.evidence) { const line = document.createElement('li'); line.textContent = outcome.message; line.className = 'loss'; effects.append(line); } }
-    entry.append(link, action, effects); el('change-log').append(entry);
-  }
-}
-function showPending() {
-  const proposal = game.pending_action;
-  el('pending-panel').hidden = !proposal;
-  if (!proposal) return;
-  el('pending-title').textContent = proposal.status === 'needs_clarification' ? 'Please clarify your intended action' : proposal.status === 'processing' ? 'Confirmed action is processing' : 'Confirm your intended actions';
-  el('pending-question').textContent = proposal.question || 'No effects have been applied. Are these the actions you want to attempt?';
-  el('pending-requests').replaceChildren();
-  for (const label of proposal.request_labels || []) { const line = document.createElement('li'); line.textContent = label; el('pending-requests').append(line); }
-  const preview = effectsFor(proposal.preview_changes || {}).map(effect => effect.text).join('; ');
-  el('pending-effects').textContent = preview ? `Preview only, if confirmed and valid: ${preview}. Nothing has been saved yet.` : 'No game values have changed. Revise the input if the proposed request is incomplete.';
-  el('confirm-pending').hidden = proposal.status !== 'awaiting_confirmation';
-}
-function renderRequestTree(nodes) {
-  const group = document.createElement('div');
-  group.style.cssText = 'margin:6px 0 6px 8px;padding-left:12px;border-left:1px solid var(--line)';
-  for (const node of nodes) {
-    const branch = document.createElement(node.children.length ? 'details' : 'div');
-    const label = document.createElement(node.children.length ? 'summary' : 'div');
-    label.textContent = `${node.id}. ${humanize(node.request.type)} · ${node.message || node.status}`;
-    for (const [key, value] of Object.entries(node.outputs || {})) label.textContent += ` · ${humanize(key)} ${value}`;
-    for (const [key, entry] of Object.entries(node.inherited || {})) label.textContent += ` · ${humanize(key)} ${entry.value} from #${entry.source}`;
-    if (node.status === 'blocked') label.className = 'loss';
-    branch.append(label);
-    if (node.children.length) {
-      branch.open = true;
-      branch.append(renderRequestTree(node.children));
-    }
-    group.append(branch);
-  }
-  return group;
-}
-function showBacklog() {
-  el('process-backlog').replaceChildren();
-  const labels = {committed:'Saved',awaiting_confirmation:'Awaiting your confirmation',needs_clarification:'Needs clarification',cancelled:'Cancelled',superseded:'Replaced by revised input',confirmed:'Proposal approved',inspection_complete:'Read-only stats answer',model_error:'Model error',validation_error:'Request rejected',conflict:'State changed',stale:'Stale proposal',pending:'Processing'};
-  const entries = [...(game.backlog || [])].reverse();
-  if (!entries.length) { const empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = 'Submit an action to see its interpretation and backend results here.'; el('process-backlog').append(empty); }
-  entries.forEach((entry, index) => {
-    const box = document.createElement('details'); box.className = 'process-entry'; box.dataset.attempt = entry.id; box.open = index === 0;
-    const heading = document.createElement('summary'); heading.textContent = `${entry.turn ? `For turn ${entry.turn}` : 'Stats question'} · ${labels[entry.status] || entry.status} · ${entry.action}`;
-    box.append(heading);
-    for (const step of entry.stages) {
-      const section = document.createElement('section'); section.className = 'process-stage'; section.dataset.status = step.status || 'complete';
-      const title = document.createElement('h3'); title.textContent = step.title;
-      const summary = document.createElement('p'); summary.textContent = step.summary;
-      section.append(title, summary);
-      if (step.tree) section.append(renderRequestTree(step.tree));
-      if (step.items?.length) { const items = document.createElement('ul'); for (const text of step.items) { const item = document.createElement('li'); item.textContent = text; items.append(item); } section.append(items); }
-      if (step.data !== undefined) { const details = document.createElement('details'); details.className = 'process-data'; const label = document.createElement('summary'); label.textContent = 'View structured data'; const data = document.createElement('pre'); data.textContent = JSON.stringify(step.data, null, 2); details.append(label, data); section.append(details); }
-      box.append(section);
-    }
-    el('process-backlog').append(box);
-  });
-}
-function show() {
-  el('story').replaceChildren(); let turn = 0;
-  for (const message of game.messages) {
-    const user = message.role === 'user'; if (user) turn += 1;
-    const passage = document.createElement('article'); passage.className = 'passage' + (user ? ' player-action' : '');
-    if (!user) passage.id = `turn-${turn}`;
-    const label = document.createElement('div'); label.className = 'passage-label'; label.textContent = turn === 0 ? 'Opening scene' : `${user ? 'You' : 'Story'} · Turn ${turn}`;
-    const text = document.createElement('p'); text.className = 'passage-text'; text.textContent = message.content;
-    if (user && /^\/reaction [1-3]$/i.test(message.content)) {
-      label.textContent = 'Direction · Turn ' + turn;
-      text.textContent = 'You chose how the scene continues.';
-    }
-    passage.append(label, text); el('story').append(passage);
-  }
-  const {health, max_health: maximum} = game.state;
-  el('health-value').textContent = `${health} / ${maximum}`;
-  el('health-bar').max = maximum; el('health-bar').value = health;
-  el('health-bar').dataset.level = health / maximum <= .4 ? 'low' : 'normal';
-  el('health-condition').textContent = health === 0 ? 'Down' : health / maximum <= .4 ? 'Critical' : health / maximum < .75 ? 'Hurt' : 'Steady';
-  el('silver-value').textContent = game.state.silver;
-  el('location-value').textContent = world.locations[game.state.location]?.name || game.state.location;
-  el('turn-value').textContent = game.revision;
-  el('inventory').replaceChildren();
-  for (const item of game.state.inventory) { const line = document.createElement('li'); line.textContent = game.item_names?.[item] || world.items[item] || humanize(item); el('inventory').append(line); }
-  if (!game.state.inventory.length) { const line = document.createElement('li'); line.textContent = 'Empty'; el('inventory').append(line); }
-  el('state').textContent = JSON.stringify(game.state, null, 2);
-  el('changes').textContent = game.last_changes ? JSON.stringify(game.last_changes, null, 2) : 'No changes recorded yet.';
-  el('memory').textContent = game.summary || 'No turns yet.';
-  const outcomes = game.last_changes?.outcomes || [];
-  el('mechanics-feedback').hidden = outcomes.length === 0 || outcomes.some(o => ['narrative_only','sensory'].includes(o.status) || (o.status === 'blocked' && o.evidence)) || Boolean(game.inspection_reply);
-  el('mechanics-feedback').textContent = outcomes.map(o => o.message).join(' ');
-  el('app-version').textContent = `App ${game.app_version || 'unknown'}`;
-  el('inspection').hidden = !game.inspection_reply;
-  el('inspection-text').textContent = game.inspection_reply || '';
-  const location = world.locations[game.state.location];
-  el('title').textContent = location.title;
-  el('mode').textContent = (game.mode === 'demo' ? 'Scripted demo' : 'Live Groq') + ' - ' + location.name;
-  el('inn-actions').hidden = game.state.location !== 'inn';
-  el('resume').hidden = !localStorage.getItem('storyteller-before-test');
-  el('reactions').hidden = !game.reactions?.length || el('intent').value !== 'story';
-  el('reaction-buttons').replaceChildren(...(game.reactions || []).map((line, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = line;
-    button.onclick = () => submitTurn('/reaction ' + (index + 1), true);
-    return button;
-  }));
-  el('shortcuts').replaceChildren(...(game.shortcuts || []).map(shortcut => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = shortcut.label;
-    button.title = shortcut.action;
-    button.onclick = () => {
-      if (pending) return;
-      el('intent').value = 'story';
-      el('action').value = shortcut.action;
-      el('turn').requestSubmit();
-    };
-    return button;
-  }));
-  el('cell-actions').hidden = game.state.location !== 'cell';
-  el('zone-hints').hidden = !game.surroundings?.length;
-  el('zone-actions').replaceChildren(...(game.surroundings || []).map(text => {
-    const fact = document.createElement('li');
-    fact.textContent = text;
-    return fact;
-  }));
-  showLog(); showPending(); showBacklog(); saveStatus(game.pending_action ? 'Awaiting decision' : 'Saved', game.pending_action ? 'busy' : 'saved');
-  el('status').textContent = game.inspection_reply ? 'Stats inspected. No turn used and no values changed.' : game.pending_action ? 'Interpretation saved for review. No game effects or story turn applied.' : game.revision ? `Turn ${game.revision} saved.` : 'Your adventure is ready.';
-}
-async function newGame(test = false) {
-  submission = null;
-  if (!world) world = await api('/api/world');
-  const previous = game?.id;
-  game = await api(test ? '/api/games?start=devoted' : '/api/games', {method: 'POST'});
-  if (test && previous && !localStorage.getItem('storyteller-before-test')) {
-    localStorage.setItem('storyteller-before-test', previous);
-  }
-  el('action').value = '';
-  localStorage.setItem('storyteller-game', game.id);
-  el('title').textContent = world.title; show();
-}
-el('resume').onclick = async () => {
-  const id = localStorage.getItem('storyteller-before-test');
-  if (pending || !id) return;
-  busy(true); el('error').textContent = '';
-  try {
-    game = await api('/api/games/' + encodeURIComponent(id));
-    submission = null;
-    el('action').value = '';
-    localStorage.setItem('storyteller-game', game.id);
-    localStorage.removeItem('storyteller-before-test');
-    show();
-  } catch (error) { el('error').textContent = error.message; }
-  finally { busy(false); }
-};
-el('devoted').onclick = el('new').onclick = async event => {
-  if (pending) return;
-  busy(true); el('error').textContent = '';
-  try { await newGame(event.currentTarget.id === "devoted"); } catch (error) { el('error').textContent = error.message; saveStatus('Could not load', 'error'); } finally { busy(false); }
-};
-document.querySelectorAll('[data-action]').forEach(button => { button.onclick = () => { if (!pending) { el('action').value = button.dataset.action; el('action').focus(); } }; });
-el('export-report').onclick = async () => {
-  if (pending || !game) return;
-  busy(true); el('error').textContent = '';
-  try {
-    const response = await fetch(`/api/games/${game.id}/debug-report`);
-    if (!response.ok) throw new Error('Could not export the report. Try again after reloading.');
-    const report = await response.blob();
-    const url = URL.createObjectURL(report);
-    const link = document.createElement('a');
-    link.href = url; link.download = `storyteller-debug-${game.id.slice(0, 8)}-turn-${game.revision}.json`;
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    saveStatus('Saved', 'saved'); el('status').textContent = 'Debug report downloaded. Attach the JSON file when reporting a problem.';
-  } catch (error) { el('error').textContent = error.message; saveStatus('Export failed', 'error'); }
-  finally { busy(false); }
-};
-async function pendingDecision(decision, revise = false) {
-  if (pending || !game?.pending_action) return;
-  const proposal = game.pending_action;
-  busy(true); el('error').textContent = '';
-  try {
-    game = await api(`/api/games/${game.id}/pending/${proposal.id}`, {method:'POST', body:JSON.stringify({decision})});
-    submission = null; show();
-    el('action').value = revise ? proposal.source_input : '';
-    if (revise) { el('status').textContent = 'Edit your original action and submit again. Nothing from the cancelled proposal was applied.'; el('action').focus(); }
-  } catch (error) {
-    try { game = await api(`/api/games/${game.id}`); show(); } catch {}
-    el('error').textContent = error.message; saveStatus('Not saved', 'error');
-  } finally { busy(false); }
-}
-el('confirm-pending').onclick = () => pendingDecision('confirm');
-el('cancel-pending').onclick = () => pendingDecision('cancel');
-el('revise-pending').onclick = () => pendingDecision('cancel', true);
-el('export-backlog').onclick = async () => {
-  if (pending || !game) return;
-  busy(true);
-  try {
-    const response = await fetch(`/api/games/${game.id}/backlog.txt`);
-    if (!response.ok) throw new Error('Could not export the readable log.');
-    const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a');
-    link.href = url; link.download = `storyteller-process-${game.id.slice(0,8)}.txt`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    el('status').textContent = 'Readable process log downloaded.';
-  } catch (error) { el('error').textContent = error.message; }
-  finally { busy(false); saveStatus(game.pending_action ? 'Awaiting decision' : 'Saved', game.pending_action ? 'busy' : 'saved'); }
-};
-el('intent').addEventListener('change', () => {
-  el('reactions').hidden = !game?.reactions?.length || el('intent').value !== 'story';
-});
-el('turn').onsubmit = event => {
-  event.preventDefault();
-  submitTurn(el('action').value.trim());
-};
-async function submitTurn(action, reaction = false) {
-  if (pending || !action || !game) return;
-  const intent = el('intent').value || 'story';
-  const signature = JSON.stringify({game: game.id, revision: game.revision, action, intent});
-  if (!submission || submission.signature !== signature) submission = {signature, id: crypto.randomUUID()};
-  busy(true); el('error').textContent = ''; el('status').textContent = intent === 'inspect' ? 'Reading saved stats…' : 'Applying backend rules, then writing the scene…';
-  try {
-    game = await api(`/api/games/${game.id}/turn`, {method: 'POST', body: JSON.stringify({action, revision: game.revision, intent, request_id: submission.id})});
-    if (!game.pending_action || game.inspection_reply) { submission = null; if (!reaction) el('action').value = ''; }
-    show(); (game.pending_action ? el('pending-panel') : el('turn')).scrollIntoView({behavior: 'smooth', block: 'end'});
-  } catch (error) { try { game = await api(`/api/games/${game.id}`); show(); } catch {} el('error').textContent = error.message; el('status').textContent = 'The request failed. The process backlog shows any captured stage results. No automatic retry was made.'; saveStatus('Turn not saved', 'error'); }
-  finally { busy(false); el('action').focus(); }
-};
-(async () => {
-  busy(true);
-  try {
-    world = await api('/api/world'); el('title').textContent = world.title;
-    const url = new URL(location.href);
-    const previous = localStorage.getItem('storyteller-game');
-    const id = url.searchParams.get('save') || previous;
-    if (id) {
-      game = await api('/api/games/' + encodeURIComponent(id));
-      if (url.searchParams.has('save')) {
-        if (previous && previous !== game.id) localStorage.setItem('storyteller-before-test', previous);
-        localStorage.setItem('storyteller-game', game.id);
-        url.searchParams.delete('save');
-        history.replaceState(null, '', url);
-      }
-      show();
-    } else await newGame();
-  } catch (error) { el('error').textContent = error.message + ' Use New game if the old save no longer exists.'; saveStatus('Could not load', 'error'); }
-  finally { busy(false); }
-})();
-</script></body></html>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="journal-icon" viewBox="0 0 24 24"><path d="M5 19V5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0 0 4h12m-1-4v4M9 3v14m4-14v7l1.5-1.5L16 10V3"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 2c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10Z"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="book" viewBox="0 0 40 40">
+    <path d="M20 34C15 30 10 29 3 29V10l4 .5M20 34c5-4 10-5 17-5V10l-4 .5M20 31c-4-4-8-5-13-6V7q6 1 9 4m4 20q5-5 13-6V7q-6 1-9 4m-4 11v9"/>
+    <path d="M20 1q0 12 7 14-7 1-7 9-1-8-7-9 7-2 7-14Z" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14m-7-7h14"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-9.9A7 7 0 0 1 19.4 10a4 4 0 0 1-.4 8M9 16l3 3 5-6"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M6 3c0 6 2 7 6 9-4 2-6 4-6 9M18 3c0 6-2 7-6 9 4 2 6 4 6 9M9 8h6M9 19l3-3 3 3"/></symbol>
+  <symbol id="quill" viewBox="0 0 24 24"><path d="M3 22 16 9M5 20l1-8a8 8 0 0 1 3-5l1 3 1-5c4-3 10-3 11-3 0 4-1 8-4 11l-4 1 2 1c-3 3-7 4-11 5Z"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12 12 26 2 12Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="ear" viewBox="0 0 24 24"><path d="M5 10a7 7 0 1 1 12 5c-2 2-1 6-6 6a4 4 0 0 1-4-4m2-7a3 3 0 0 1 6 0c0 3-3 3-3 6"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="hands" viewBox="0 0 24 24"><path d="M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-12 5L2 13q-1-3 2-2l3 3z"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 4 7 1 12 7c5-6 14-3 9 5Z"/></symbol>
+  <symbol id="coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="7" ry="3.5"/><path d="M2 7v8c0 2 3 4 7 4M2 11q0 3 7 3m7-7v3"/><circle cx="16.5" cy="15.5" r="5.5"/><path d="m16.5 14 1 1.5-1 1.5-1-1.5Z"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M9 5V4a3 3 0 0 1 6 0v1M4 11a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 21v-6h8v6M9 10h6"/></symbol>
+  <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m17 7-3 7-7 3 3-7 7-3Zm-7 3 4 4"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM12 7v9m-3-6h6"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="quote" viewBox="0 0 24 24"><path d="M4 5h6v7c0 4-2 6-6 7l-1-2q4-2 4-5H4zM15 5h6v7c0 4-2 6-6 7l-1-2q4-2 4-5h-3z"/></symbol>
+</svg>
+<header>
+  <div class="top shell">
+    <div class="brand"><svg aria-hidden="true"><use href="#book"/></svg>AI Storyteller</div>
+    <span class="save"><svg aria-hidden="true"><use href="#check"/></svg><span id="save-status" role="status">Loading…</span></span>
+    <button id="new" class="secondary"><svg aria-hidden="true"><use href="#plus"/></svg>New game</button>
+    <button id="testing" type="button" role="switch" aria-checked="false" aria-controls="test-tools diagnostics">Testing<span class="switch"></span></button>
+  </div>
+  <nav id="test-tools" class="shell tools testing-only" aria-label="Testing tools">
+    <span id="mode"></span><span id="app-version"></span>
+    <button id="devoted" class="secondary">Devoted test</button>
+    <a class="secondary" href="/playtest" target="_blank" rel="noopener">Playtest ↗</a>
+    <a class="secondary" href="#diagnostics">Diagnostics ↓</a>
+  </nav>
+</header>
+<main class="shell">
+  <button id="resume" class="secondary" hidden>← Return to previous save</button>
+  <div class="cover">
+    <div class="cover-text">
+      <h1 id="title"></h1>
+      <div class="place">
+        <svg aria-hidden="true"><use href="#pin"/></svg><span id="location-value"></span>
+        <span class="diamond"></span>
+        <svg aria-hidden="true"><use href="#clock"/></svg><span>Turn <span id="turn-value">0</span></span>
+      </div>
+    </div>
+  </div>
+  <div class="layout">
+    <section class="story-column" aria-label="Adventure">
+      <button id="history" class="secondary" hidden>Load earlier turns</button>
+      <div id="story" aria-live="polite" aria-relevant="additions"></div>
+      <div id="error" role="alert"></div>
+      <section id="pending-panel" class="panel pending-card" hidden aria-label="Clarify intended action">
+        <h2 id="pending-title">Confirm your intended actions</h2>
+        <p id="pending-question"></p><ul id="pending-requests"></ul><p id="pending-effects" class="testing-only"></p>
+        <div class="tools">
+          <button id="confirm-pending" class="primary">Confirm</button>
+          <button id="revise-pending" class="secondary">Edit move</button>
+          <button id="cancel-pending" class="secondary">Cancel</button>
+        </div>
+      </section>
+      <form id="turn">
+        <div class="input-heading">
+          <label for="action"><svg aria-hidden="true"><use href="#quill"/></svg>Your next move</label>
+          <select class="testing-only" id="intent" aria-label="Input mode">
+            <option value="story">Story action</option><option value="inspect">Ask about stats · no turn</option>
+          </select>
+        </div>
+        <div class="composer">
+          <textarea id="action" rows="2" placeholder="What do you do or say?" maxlength="2000" required></textarea>
+          <div class="composer-tools">
+            <button type="button" id="speak" title="Put speech in quotation marks"><svg aria-hidden="true"><use href="#quote"/></svg>Dialogue</button>
+            <span class="keyhint">Ctrl + Enter</span>
+            <button id="send" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Act<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          </div>
+        </div>
+        <div id="cell-actions" class="suggestions" hidden>
+          <button type="button" data-action="Look around"><svg aria-hidden="true"><use href="#eye"/></svg>Look around</button>
+          <button type="button" data-action="I listen in the dark."><svg aria-hidden="true"><use href="#ear"/></svg>Listen</button>
+          <button type="button" data-action="I feel along the wall."><svg aria-hidden="true"><use href="#hands"/></svg>Feel the wall</button>
+          <button type="button" data-action="Wait"><svg aria-hidden="true"><use href="#clock"/></svg>Wait</button>
+        </div>
+        <div id="inn-actions" hidden>
+          <div class="suggestions"><button type="button" data-action="Ask the messenger why I was chosen">Ask the messenger</button><button type="button" data-action="Buy a meal">Buy a meal</button><button type="button" data-action="Wait">Wait</button></div>
+          <details class="testing-only"><summary>Supported commands</summary><div id="inn-commands" class="suggestions"></div></details>
+        </div>
+        <div id="shortcuts" class="testing-only suggestions"></div>
+        <details id="reactions" hidden>
+          <summary>Direct the scene <span>Optional · uses one turn</span></summary>
+          <div class="suggestions" id="reaction-buttons"></div>
+        </details>
+        <p id="mechanics-feedback" class="testing-only"></p>
+        <p id="status" role="status"></p>
+        <section id="inspection" class="panel" hidden aria-label="Stats answer"><h2>Stats answer · no turn used</h2><p id="inspection-text"></p></section>
+      </form>
+    </section>
+    <aside aria-label="Adventure details">
+      <section class="panel character">
+        <h2><svg aria-hidden="true"><use href="#shield"/></svg>Character</h2>
+        <div class="stat"><svg class="heart" aria-hidden="true"><use href="#heart"/></svg>Health<strong id="health-value">—</strong></div>
+        <progress id="health-bar" max="100" value="0" aria-label="Health"></progress>
+        <div class="stat"><svg aria-hidden="true"><use href="#coins"/></svg>Silver<strong id="silver-value">—</strong></div>
+      </section>
+      <details id="journal" class="panel" open>
+        <summary><svg aria-hidden="true"><use href="#journal-icon"/></svg>Journal<span id="journal-update" role="status"></span><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg></summary>
+        <div role="tablist" aria-label="Journal">
+          <button type="button" id="events-tab" role="tab" aria-selected="true" aria-controls="events-panel">Events</button>
+          <button type="button" id="items-tab" role="tab" aria-selected="false" aria-controls="items-panel" tabindex="-1">Inventory</button>
+          <button type="button" id="nearby-tab" role="tab" aria-selected="false" aria-controls="nearby-panel" tabindex="-1">Nearby</button>
+        </div>
+        <div id="events-panel" role="tabpanel" aria-labelledby="events-tab" tabindex="0">
+          <div id="event-list"></div>
+          <p id="no-events" class="journal-empty">Your discoveries and other changes will appear here.</p>
+          <button type="button" id="older-events" hidden>Show earlier events</button>
+        </div>
+        <div id="items-panel" role="tabpanel" aria-labelledby="items-tab" tabindex="0" hidden>
+          <ul id="inventory"></ul>
+          <p id="no-items" class="journal-empty">Your inventory is empty.</p>
+        </div>
+        <div id="nearby-panel" role="tabpanel" aria-labelledby="nearby-tab" tabindex="0" hidden>
+          <h3>Known surroundings</h3>
+          <ul id="zone-actions"></ul>
+          <p id="no-surroundings" class="journal-empty">You haven’t discovered anything here yet.</p>
+        </div>
+      </details>
+    </aside>
+  </div>
+  <section id="diagnostics" class="testing-only" aria-label="Diagnostics">
+    <div class="tools">
+      <h2>Diagnostics</h2>
+      <button id="export-report" class="secondary">Export debug report</button>
+      <button id="export-backlog" class="secondary">Download readable log</button>
+    </div>
+    <p class="note">Exports include the full history. The debug report also contains model calls and private world details.</p>
+    <div class="debug-grid">
+      <div>
+        <details class="panel debug">
+          <summary>Inspect saved state</summary>
+          <h2>Current state</h2><pre id="state"></pre>
+          <h2>Last saved changes</h2><pre id="changes"></pre>
+          <h2>Continuity memory</h2><pre id="memory"></pre>
+        </details>
+        <section class="panel"><h2>Change log <span id="log-count"></span></h2>
+          <p id="log-empty" class="note">No changes recorded.</p><ol id="change-log"></ol>
+        </section>
+      </div>
+      <section class="panel backlog-panel" aria-label="Process backlog">
+        <h2>Process backlog</h2><button id="history-log" class="secondary" hidden>Load full story and logs</button>
+        <div id="process-backlog"></div>
+      </section>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -32,9 +32,15 @@ The model judges the stakes for the individual. Trust measures reliability, resp
 
 A valid interpreter reflection takes priority. For missing assessments the existing narration call receives only eligible action numbers and their observers alongside the guide. Replies are checked against those numbers. The backend binds the NPC to the resolved action. Neither model can set absolute scores. If both omit an assessment, the encounter still contributes familiarity and a memory. Forced story directions do not award opinion changes.
 
+The narrator receives an input map called `review_actions` and returns a top-level `reflections` object. If it echoes the input field name, the provider response parser accepts that field as a fallback. Explicit `reflections` always wins. Malformed assessments and unrequested action numbers are ignored. Other unexpected top-level fields, including state edits, still fail validation.
+
 Only the most significant encounter changes an NPC's opinion of the player each turn. Ties use the first encounter. Others still contribute memories. Repetition across turns is judged by the model. Scores inform future decisions without granting access or forcing behaviour.
 
 The transaction writes experiences alongside the accepted game revision. Previews, rejected batches, failed narration and stale submissions cannot add experiences.
+
+### Visible reactions
+
+The existing assessment can include an optional `shown` value for one openly expressed change in trust, respect or fear. The Journal compares the saved score before and after applying the limits, so a capped score produces no notification. A missing or invalid hint keeps the opinion private. A `memory` hint requires a newly recorded event of significance 3 or higher. Only the winning encounter can produce a cue. The player sees a brief description using the name or role known at the time, with private notes and numbers omitted. This adds no model call.
 
 ## Recall and inspection
 

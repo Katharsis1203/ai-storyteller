@@ -5,6 +5,7 @@ import re
 def known_features(game):
     state = game["state"]
     known = set(state["inventory"])
+    known.update(game.get("discoveries", ()))
     known.update(k for k, room in state.get("floor_locations", {}).items() if room == state["location"])
     for turn in game.get("change_log", []):
         for outcome in turn["outcomes"]:
