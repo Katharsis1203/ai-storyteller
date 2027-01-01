@@ -11,8 +11,12 @@ def _cell_text(scene, resolution, action, discovered, applied):
         "observe": scene["locations"]["cell"]["description"] if changed else
                    "No light reaches you. The air smells of mildew. Water ticks against the bare stone.",
     }
-    narration = " ".join(defaults.get(o.get("command", {}).get("type"), o["message"]) for o in applied)
-    if not resolution.events:
+    narration = " ".join(dict.fromkeys(defaults.get(o.get("command", {}).get("type"), o["message"])
+                                        for o in applied))
+    if discovered and any(o.get("command", {}).get("type") == "observe" for o in applied):
+        features = features_for(scene, state)
+        narration += " " + " ".join(features.get(k, {}).get("touch", "") for k in sorted(discovered))
+    elif not resolution.events:
         features = features_for(scene, state)
         sensory = {
             "i listen in the dark": "Between the sounds of your own breathing, you hear water dripping into a shallow pool in one corner.",

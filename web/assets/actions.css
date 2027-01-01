@@ -1,0 +1,60 @@
+/* Actions are part of the text. Keep the dialogue's colour and typography. */
+.action-link {
+  display:inline; font:inherit; color:inherit; white-space:inherit; text-align:inherit;
+  text-decoration:underline dotted #d9b57791 1px; text-underline-offset:.22em;
+  border-radius:3px; user-select:text;
+}
+.action-link:hover, .action-link:focus-visible {color:var(--gold); background:#d7aa5920}
+.discoveries {display:flex; gap:12px; flex-wrap:wrap; align-items:baseline; color:var(--gold); font-size:14px; margin-top:12px}
+.discoveries span {font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted)}
+#selection-action {position:fixed; z-index:20; background:#202a38; box-shadow:0 6px 20px #05080d99; color:var(--gold)}
+#add-action {font-size:13px; padding:6px 11px; color:var(--gold); border-color:#736248; gap:5px}
+#add-action svg {width:16px; height:16px}
+.input-heading {flex-wrap:wrap; gap:10px}
+#action-help, #action-note, #queue-note {font-size:13px; color:var(--muted); margin:10px 0; line-height:1.5}
+#turn.has-queue :is(#cell-actions,#inn-actions,#shortcuts,#reactions) {display:none !important}
+#pending-panel:has(+ #turn.has-queue) {display:none}
+#steps {margin:0; padding:0; list-style:none}
+#steps li {display:flex; align-items:center; gap:5px; border-bottom:1px solid var(--line); padding:8px 0}
+#steps li:first-child {border-top:1px solid var(--line)}
+#steps .step-number {color:#a9916b; padding-right:8px; font:16px var(--serif)}
+.step-edit {flex:1; justify-content:start; flex-wrap:wrap; gap:3px 10px; text-align:left; min-width:0; overflow-wrap:anywhere}
+.step-edit strong {color:var(--gold); font-weight:500}
+.step-edit strong::first-letter, #dialog-title::first-letter, #action-options button::first-letter {text-transform:uppercase}
+.step-edit span {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden}
+.step-tool {min-height:34px; width:32px; font-size:19px; border-radius:6px}
+.step-tool:hover {background:var(--panel)}
+#queue-note.warning {color:#ffc69d}
+#action-dialog {
+  background:linear-gradient(145deg,#1d2633,#141b25 75%); color:var(--ink);
+  width:min(420px,94vw); max-height:88dvh; overscroll-behavior:contain;
+  border:1px solid #485262; border-radius:14px; box-shadow:0 20px 70px #0009;
+  padding:18px 24px 24px; overflow-wrap:anywhere;
+}
+#action-dialog::backdrop {background:#050a12ad; backdrop-filter:blur(3px)}
+.dialog-top {display:flex; align-items:center; justify-content:space-between}
+#dialog-kicker {font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--gold)}
+#close-action {font-size:23px; width:34px; height:34px; margin-right:-10px}
+#dialog-title {display:block; font-size:27px; margin:0 0 18px}
+#action-options button {
+  display:flex; width:100%; justify-content:space-between; border-top:1px solid var(--line);
+  padding:11px 5px; text-align:left; font-size:15px; color:#e7e4de;
+}
+#action-options button span {font:20px/1 var(--serif); color:var(--gold)}
+#action-options button:hover, #action-options button:focus-visible {background:#f6cc840b; color:var(--gold)}
+#action-options .write-selection {font-size:13px; color:var(--muted); padding-bottom:0}
+#action-fields {display:grid; gap:13px}
+#action-fields label {display:grid; gap:5px; font-size:13px; color:var(--soft); min-width:0}
+#action-fields select, #action-fields textarea {
+  background:#101822; color:var(--ink); padding:9px 11px; width:100%; min-width:0; min-height:43px;
+  border:1px solid #414c5b; border-radius:7px; font:15px/1.45 "Segoe UI", sans-serif;
+}
+#action-fields :focus {outline:1px solid var(--gold)}
+#action-form .tools {justify-content:flex-end; margin-top:21px}
+#queue-action {padding:10px 17px}
+@media (max-width:540px) {
+  #action-dialog {padding:14px 18px 18px}
+  #action-fields :is(textarea, select) {font-size:16px}
+  #action-help {font-size:12px}
+  .step-tool {width:34px; min-height:42px}
+}

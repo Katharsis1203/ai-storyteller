@@ -489,7 +489,8 @@ def _record_root(result, after, world, number, command, message, assessment, eff
             outcome["success"] = changed
 
 
-def resolve_commands(state, commands, world, proposals=None, modifiers=None, action="", *, request_evidence=None):
+def resolve_commands(state, commands, world, proposals=None, modifiers=None, action="", *, request_evidence=None,
+                     action_texts=None):
     """One mutable working copy. Each validated boundary doubles as the next input."""
     initial = GameState.model_validate(state)
     original = initial.model_dump()
@@ -504,10 +505,17 @@ def resolve_commands(state, commands, world, proposals=None, modifiers=None, act
     try:
         if request_evidence is not None and len(request_evidence) != len(commands):
             raise ValueError("Each request needs its own evidence.")
+        if action_texts is not None and len(action_texts) != len(commands):
+            raise ValueError("Each queued action needs its own context.")
         requests = _primary_requests(commands, world, original, proposals, modifiers)
         for number, command, proposed, adjustments in requests:
             # A cut or tear elsewhere in a compound turn must not affect this sample.
             evidence = request_evidence[number - 1] if request_evidence and command["type"] == "extract" else action
+            if action_texts is not None:
+                evidence = action_texts[number - 1]
+                if command["type"] == "observe":
+                    # Distinguish inspections of different subjects in one chain.
+                    command["focus"] = evidence
             message, assessment, effects, review = resolve_root(
                 chain, command, working, result.state, world, proposed, adjustments, evidence)
             if "_zone" in world and review["base"]:

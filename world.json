@@ -11,6 +11,7 @@
   "locations": {
     "corridor": {
       "name": "Seven Locks",
+      "travel_name": "Cell corridor",
       "description": "A lamp gutters over the numbered cells. Steps climb to the watchroom. Downhill, black water slaps against the river gate.",
       "exits": [
         "cell",
@@ -580,6 +581,7 @@
         "mechanisms": {
           "pry": {
             "name": "Lever the lower door corner",
+            "interaction": {"name": "Try the door", "terms": ["door"], "tool": true},
             "aliases": [
               "Pry the door open",
               "pry open the door",
@@ -609,6 +611,7 @@
           },
           "prayer": {
             "name": "Pray to Vesper, god of locks and keys, to unlock the cell",
+            "interaction": {"name": "Pray to Vesper", "terms": ["Vesper"]},
             "aliases": [
               "pray",
               "pray to vesper",
@@ -669,6 +672,7 @@
         "mechanisms": {
           "free_mara": {
             "name": "Unlock cell VII",
+            "interaction": {"name": "Try cell VII", "terms": ["cell VII"], "tool": true},
             "aliases": [
               "Free Mara",
               "unlock cell seven",
@@ -704,6 +708,7 @@
         "mechanisms": {
           "ledger": {
             "name": "Read night ledger",
+            "interaction": {"name": "Read the ledger", "terms": ["night ledger", "ledger"]},
             "aliases": [
               "Read the ledger",
               "inspect the ledger",
@@ -747,6 +752,7 @@
         "mechanisms": {
           "wheel": {
             "name": "Operate the damaged handwheel",
+            "interaction": {"name": "Turn the handwheel", "terms": ["handwheel", "wheel"], "tool": true},
             "aliases": [
               "Turn the wheel",
               "turn the handwheel",
@@ -791,6 +797,7 @@
         "mechanisms": {
           "engage_catch": {
             "name": "Press the recessed plunger to engage the secondary catch",
+            "interaction": {"name": "Press the plunger", "terms": ["plunger"], "tool": true},
             "aliases": [
               "press the plunger",
               "push the plunger",

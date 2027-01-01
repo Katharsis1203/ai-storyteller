@@ -47,7 +47,7 @@ def _payload(stage, messages):
         "model": model,
         "messages": messages,
         "response_format": {"type": "json_object"},
-        "temperature": 0 if stage in {"plan", "interpret", "reinterpret", "relevance"} else 0.7,
+        "temperature": 0 if stage in {"plan", "interpret", "reinterpret", "relevance", "assess"} else 0.7,
         "max_completion_tokens": 3000,
     }
     if model.startswith("openai/gpt-oss-"):

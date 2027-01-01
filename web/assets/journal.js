@@ -88,7 +88,7 @@ function setupJournal(panel, api) {
     }
   };
 
-  return function showJournal(game, world) {
+  return function showJournal(game, world, mark) {
     // Keep expanded history during read-only inspections and failed attempts.
     if (current?.id === game.id && current.revision === game.revision) return;
     const page = game.journal || {turns:[], more:false};
@@ -108,6 +108,10 @@ function setupJournal(panel, api) {
     find('no-items').hidden = Boolean(items.length);
     const nearby = game.surroundings || [];
     find('zone-actions').replaceChildren(...nearby.map(fact => line(fact)));
+    if (mark) {
+      for (const li of find('inventory').children) mark(li.lastChild);
+      for (const li of find('zone-actions').children) mark(li.lastChild);
+    }
     find('no-surroundings').hidden = Boolean(nearby.length);
   };
 }

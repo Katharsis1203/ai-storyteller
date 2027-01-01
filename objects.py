@@ -150,11 +150,15 @@ def eligible(name,world,state, *, derived_from=None):
     return not words.intersection(room.get("absent_scenery",()))
 
 
+def ordinary_material(name, material=""):
+    return not re.search(r"\b(?:magic\w*|enchanted|legendary|keys?|money|coins?|gold|silver)\b",
+                         name+" "+material, re.I)
+
+
 def ordinary_find(key,prop):
     """Discovery may supply a mundane portable item, never a special capability."""
     return bool(prop and item_key(prop["name"])==key and prop["size"] in ("small","medium")
-                and not re.search(r"\b(?:magic\w*|enchanted|legendary|keys?|money|coins?|gold|silver)\b",
-                                  prop["name"]+" "+prop["material"],re.I))
+                and ordinary_material(prop["name"], prop["material"]))
 
 
 # These are available body materials. The interpreter names the resulting item.

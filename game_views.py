@@ -1,12 +1,16 @@
 """Consistent player-facing snapshots. Gameplay and exports share the same projection."""
 import json
 
+import action_book
 import player_events
+import situation
 import zone
 from diagnostics import APP_VERSION, readable_attempt
 from identity import IdentityView
 from perception import known_features
 from registry import Registry
+from scene_context import Scene
+from memory import WINDOW
 from settings import WORLDS, mode
 from storage import discoveries, load_save, messages, transaction
 
@@ -59,6 +63,9 @@ def snapshot(db, game_id, *, recent=False, raw_attempts=None):
     known = known_features({"state": state, "discoveries": discoveries(db, game_id)})
     names = {**room["items"], **{k: v["name"] for k, v in state.get("objects", {}).items()}}
     reactions = [] if pending else zone.reaction_options(log[:-4:-1], room, state)
+    entries = situation.recall(db, game_id, situation.scope(room, state, known))
+    local = Scene.from_history(room, state, known, story[-WINDOW:],
+                               [r["outcomes"] for r in reversed(log[-(WINDOW // 2):])], entries)
     result = {
         **game, "messages": story, "change_log": log, "last_changes": log[-1] if log else None,
         "backlog": [readable_attempt(a) for a in attempts], "pending_action": pending,
@@ -68,9 +75,12 @@ def snapshot(db, game_id, *, recent=False, raw_attempts=None):
         "surroundings": zone.surroundings(state, known, room),
         "shortcuts": [dict(action=s["action"], label=s["label"]) for s in zone.shortcuts(state, room)],
         "reactions": [c["intent"] for c in reactions],
+        "action_book": action_book.catalog(local, state).public(),
     }
     if trimmed:
         result["has_older_history"] = True
+    arrival = next((row["revision"] for row in reversed(log) if "location" in row["changes"]), 0)
+    result["action_book"]["first_turn"] = max(arrival, game["revision"] - WINDOW // 2 + 1)
     return IdentityView(world, state).project(result)
 
 

@@ -3,6 +3,7 @@ import json
 
 import experience
 import player_events
+import queued_turn
 import situation
 import zone
 from attempts import Attempt, TurnRequest, claim_proposal, reserve_request, retire_proposals
@@ -21,7 +22,7 @@ from storage import SaveError, load_context, remember_discoveries, transaction
 
 def submit(game_id, narrate, *, request=None, pending_id=None, decision=None):
     """Reserve and journal together. Only the caller builds the response snapshot."""
-    inspect = request is not None and (request.intent == "inspect" or is_inspection(request.action))
+    inspect = request is not None and not request.queue and (request.intent == "inspect" or is_inspection(request.action))
     confirmed = None
     with transaction(write=True) as db:
         game = load_context(db, game_id, inspect=inspect)
@@ -83,7 +84,8 @@ def _play(attempt, narrate):
     game, request, trace = attempt.game, attempt.request, attempt.trace
     before = Scene.load(attempt)
     decision = _interpret(attempt, before)
-    resolution = _resolve(game["state"], request.action, decision, before)
+    action = decision.get("display_action", request.action)
+    resolution = _resolve(game["state"], action, decision, before)
     changes = describe_changes(game["state"], resolution.state)
     trace_preview(trace, decision, resolution, changes)
     if not attempt.confirmed and decision["decision"] != "execute":
@@ -96,7 +98,7 @@ def _play(attempt, narrate):
           items=[o["message"] for o in resolution.outcomes], data=changes)
 
     after = before.after(attempt, resolution)
-    result = narrate(game["state"], game["summary"], request.action, trace=trace, resolution=resolution,
+    result = narrate(game["state"], game["summary"], action, trace=trace, resolution=resolution,
                      known=before.known, history=before.memory.history, scene=after.world, starting_scene=before.world,
                      memory=before.memory, view=after.view)
     event_count = len(resolution.events)
@@ -108,6 +110,8 @@ def _play(attempt, narrate):
 
 
 def _interpret(attempt, scene):
+    if attempt.request.queue:
+        return queued_turn.prepare(attempt, scene, call_model)
     if not attempt.confirmed:
         return interpret_action(attempt.request.action, attempt.game, scene.world, call_model,
                                 attempt.trace, attempt.data["mode"], scene.memory, retry=attempt.retry)
@@ -135,13 +139,14 @@ def _resolve(state, action, decision, scene):
     else:
         resolution = resolve_commands(state, decision["commands"], scene.world,
                                       decision.get("consequence_proposals"), decision.get("modifier_proposals"), action,
-                                      request_evidence=decision.get("request_evidence"))
+                                      request_evidence=decision.get("request_evidence"),
+                                      action_texts=decision.get("action_texts"))
     if decision.get("source") == "story direction" and resolution.events:
         outcome = resolution.outcomes[0]
         outcome["message"] = outcome["discretionary"] = outcome["command"]["intent"]
         resolution.events[0]["message"] = outcome["message"]
     elif not decision.get("unmodelled") and not any(o["status"] == "blocked" for o in resolution.outcomes):
-        _discover(scene, resolution, action, decision)
+        _discover(scene, resolution, decision.get("inspection_text", action), decision)
     return resolution
 
 
@@ -170,7 +175,8 @@ def _reconcile(result, resolution, scene, trace):
         if value := getattr(result, key):
             resolution.outcomes[-1][key] = value
     destination = resolution.state["location"]
-    if not resolution.unresolved and not resolution.extracted and not any(
+    queued = trace.get("interpretation", {}).get("source") == "player queue"
+    if not queued and not resolution.unresolved and not resolution.extracted and not any(
             zone.decided(o) or o["status"] == "blocked" for o in resolution.outcomes):
         proposed = proposed_items(result, scene.aliases)
         if proposed:
@@ -202,6 +208,7 @@ def _commit(attempt, before, decision, resolution, after, result, changes):
     """The only write boundary for gameplay. A failed write rolls back all projections."""
     game, request = attempt.game, attempt.request
     game_id, revision = game["id"], request.revision + 1
+    action = decision.get("display_action", request.action)
     state = resolution.state
     with transaction(write=True) as db:
         updated = db.execute("UPDATE games SET state=?,summary=?,revision=? WHERE id=? AND revision=?",
@@ -210,14 +217,14 @@ def _commit(attempt, before, decision, resolution, after, result, changes):
             raise SaveError(409, "Another turn finished first. Reload before continuing.")
         Registry(db, before.world["initial_state"]["location"], game_id).sync(state, game["state"], changes=changes)
         db.executemany("INSERT INTO messages(game_id,role,content) VALUES (?,?,?)",
-                       [(game_id, "user", request.action), (game_id, "assistant", result.narration)])
+                       [(game_id, "user", action), (game_id, "assistant", result.narration)])
         db.execute("INSERT INTO turn_changes(game_id,revision,action,changes,outcomes) VALUES (?,?,?,?,?)",
-                   (game_id, revision, request.action, json.dumps(changes), json.dumps(resolution.outcomes)))
+                   (game_id, revision, action, json.dumps(changes), json.dumps(resolution.outcomes)))
         remember_discoveries(db, game_id, revision, resolution.outcomes)
         _save_situation(db, attempt, after, result, state)
         signals = experience.commit_encounters(db, game_id, revision, before.world, resolution, decision, result.reflections)
         player_events.record(db, game_id, revision, WORLDS[state["location"]], state,
-                             changes, resolution.outcomes, signals, request.action)
+                             changes, resolution.outcomes, signals, action)
         _append_events(db, game_id, revision, request.request_id or attempt.data["id"], resolution.events)
         retire_proposals(db, game_id, "stale" if attempt.confirmed else "superseded")
         attempt.finish(db, "committed", state=state, summary=result.summary)

@@ -30,6 +30,10 @@ def _scene(state, command, world):
 
 def _reposition(state, command, world):
     key, anchor = item_key(command["target"]), item_key(command["destination"])
+    if (anchor == "floor" and command["relation"] == "on" and key in state["inventory"]
+            and state["item_owners"].get(key) == "player" and key in world["items"]):
+        place_on_floor(state, key)
+        return f"You put the {world['items'][key]} on the floor."
     here = state["location"]
     room = world["locations"][here]
     props = world.get("_props", {})

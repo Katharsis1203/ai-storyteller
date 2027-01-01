@@ -22,7 +22,7 @@ function passageLines(content) {
   return lines;
 }
 
-function renderPassage(container, content) {
+function renderPassage(container, content, mark) {
   const fragment = document.createDocumentFragment();
   for (const {text, spoken, paragraph} of passageLines(content)) {
     const line = document.createElement('span');
@@ -30,6 +30,7 @@ function renderPassage(container, content) {
     if (spoken) line.classList.add('dialogue');
     if (paragraph) line.classList.add('paragraph');
     line.textContent = text;
+    if (mark) mark(line);
     fragment.append(line);
   }
   container.replaceChildren(fragment);

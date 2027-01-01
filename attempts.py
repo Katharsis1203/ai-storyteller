@@ -3,23 +3,40 @@ import json
 import os
 import time
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from diagnostics import APP_VERSION, redact, stage, utc_now
 from settings import mode
 from storage import SaveError, require_revision, transaction
 
 
+class PlayerAction(BaseModel):
+    """Only inputs to a public blueprint. Never accept a raw rules command."""
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    type: str = Field(min_length=1, max_length=32)
+    fields: dict[Annotated[str, Field(max_length=32)], Annotated[str, Field(max_length=400)]] = Field(
+        default_factory=dict, max_length=8)
+
+
 class TurnRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
-    action: str = Field(min_length=1, max_length=2000)
+    action: str = Field(default="", max_length=2000)
+    queue: list[PlayerAction] = Field(default_factory=list, max_length=6)
     revision: int = Field(ge=0)
     intent: Literal["story", "inspect"] = "story"
     playtest: bool = False
     request_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,80}$")
+
+    @model_validator(mode="after")
+    def check_move(self):
+        if not self.queue and not self.action:
+            raise ValueError("Write a move or queue an action.")
+        if self.queue and self.intent != "story":
+            raise ValueError("Inspection cannot include actions.")
+        return self
 
 
 def save_attempt(db, data):

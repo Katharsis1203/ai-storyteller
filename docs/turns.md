@@ -8,6 +8,8 @@ The early tavern tests exposed a problem with treating prose as a receipt. The e
 
 ## Current behaviour
 
+A nonempty [action queue](interactive-actions.md) supplies the requests directly. Text alongside it adds narration or speech. With an empty queue the usual freeform route handles the whole move.
+
 [The turn service](../turns.py) loads a revision and journals the attempt with its request reservation. It routes inspections locally, interprets new actions or reloads confirmed commands, and resolves them against a copy. The narrator receives the provisional result. A successful transaction saves the story, summary, state, changes and events together.
 
 [Scene context](../scene_context.py) assembles local history and facts once. After resolution the narrator can reuse the same memory when state and discoveries are unchanged. A change of room or properties refreshes that view. Stored action previews never hold a database lock over interpretation or narration. See the [architecture review](overhaul.md).

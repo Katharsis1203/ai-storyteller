@@ -1,8 +1,8 @@
 # AI Storyteller developer handbook
 
-The player describes an attempt. The interpreter proposes requests, the backend decides what changes, and the narrator describes the result. Start with [the turn lifecycle](turns.md) or the [installation guide](../README.md).
+The player can [queue actions](interactive-actions.md) or write a freeform move. Both paths use the same rules and narrator. Start with [the turn lifecycle](turns.md) or the [installation guide](../README.md).
 
-**Snapshot** · 29 December 2026 · App 0.7.0 · Rules `resolution-2`
+**Snapshot** · 1 January 2027 · App 0.8.0 · Rules `resolution-3`
 
 [Architecture review, component ownership, benchmarks and remaining debt](overhaul.md)
 

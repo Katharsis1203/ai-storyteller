@@ -30,9 +30,11 @@ async function api(path, options = {}) {
   return data;
 }
 const showJournal = setupJournal(el('journal'), api);
+const actions = setupActions();
 function saveStatus(text, kind) { el('save-status').textContent = text; el('save-status').dataset.kind = kind; }
 function busy(value) {
   pending = value;
+  actions.lock(value);
   document.querySelectorAll('button:not(#testing, #journal button), #action, #intent').forEach(control => { control.disabled = value; });
   el('turn').setAttribute('aria-busy', String(value));
   if (value) saveStatus('Working…', 'busy');
@@ -146,10 +148,12 @@ function showDiagnostics() {
   showBacklog();
 }
 function show() {
+  actions.update(game);
   el('history-log').hidden = !game.has_older_history;
   el('history').hidden = game.messages[0]?.role !== 'user';
   el('story').replaceChildren();
   let turn = game.has_older_history ? Math.max(0, game.revision - game.messages.filter(m => m.role === 'user').length) : 0;
+  const records = new Map(game.change_log.map(record => [record.revision, record]));
   for (const message of game.messages) {
     const user = message.role === 'user'; if (user) turn += 1;
     const passage = document.createElement('article'); passage.className = 'passage' + (user ? ' player-action' : '');
@@ -159,8 +163,13 @@ function show() {
     text.className = 'passage-text';
     const directed = user && /^\/reaction [1-3]$/i.test(message.content);
     if (directed) label.textContent = 'Direction · Turn ' + turn;
-    renderPassage(text, directed ? 'You chose how the scene continues.' : message.content);
-    passage.append(label, text); el('story').append(passage);
+    const interactive = !user && turn >= game.action_book.first_turn;
+    if (interactive) text.classList.add('interactive');
+    renderPassage(text, directed ? 'You chose how the scene continues.' : message.content,
+      interactive ? actions.mark : null);
+    passage.append(label, text);
+    if (interactive) actions.discoveries(passage, message.content, records.get(turn)?.outcomes);
+    el('story').append(passage);
   }
   const {health, max_health: maximum} = game.state;
   el('health-value').textContent = `${health} / ${maximum}`;
@@ -170,7 +179,7 @@ function show() {
   el('silver-value').textContent = game.state.silver;
   el('location-value').textContent = world.locations[game.state.location]?.name || game.state.location;
   el('turn-value').textContent = game.revision;
-  showJournal(game, world);
+  showJournal(game, world, actions.mark);
   if (document.body.classList.contains('testing')) showDiagnostics();
   el('inspection').hidden = !game.inspection_reply;
   el('inspection-text').textContent = game.inspection_reply || '';
@@ -348,13 +357,19 @@ el('turn').onsubmit = event => {
   submitTurn(el('action').value.trim());
 };
 async function submitTurn(action, reaction = false) {
-  if (pending || !action || !game) return;
-  const intent = el('intent').value || 'story';
-  const signature = JSON.stringify({game: game.id, revision: game.revision, action, intent});
+  const queue = actions.items();
+  if (pending || (!action && !queue.length) || !game) return;
+  if (queue.length && (reaction || actions.problem())) {
+    el('error').textContent = reaction ? 'Finish the queued actions first.' : actions.problem();
+    return;
+  }
+  const intent = queue.length ? 'story' : el('intent').value || 'story';
+  const move = {revision: game.revision, action, intent, queue};
+  const signature = JSON.stringify({game: game.id, ...move});
   if (!submission || submission.signature !== signature) submission = {signature, id: crypto.randomUUID()};
   busy(true); el('error').textContent = ''; el('status').textContent = intent === 'inspect' ? 'Reading saved stats…' : 'Writing the next passage…';
   try {
-    game = await api(`/api/games/${game.id}/turn?recent=true`, {method: 'POST', body: JSON.stringify({action, revision: game.revision, intent, request_id: submission.id})});
+    game = await api(`/api/games/${game.id}/turn?recent=true`, {method: 'POST', body: JSON.stringify({...move, request_id: submission.id})});
     if (!game.pending_action || game.inspection_reply) { submission = null; if (!reaction) el('action').value = ''; }
     show();
     if (game.inspection_reply) el('inspection').scrollIntoView({block:'nearest'});

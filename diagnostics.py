@@ -3,7 +3,7 @@ import os
 import re
 from datetime import datetime, timezone
 
-APP_VERSION = "0.7.2"
+APP_VERSION = "0.8.0"
 SECRET_FIELDS = {"authorization", "api_key", "groq_api_key", "access_token", "refresh_token", "password"}
 
 
@@ -125,7 +125,8 @@ def readable_attempt(attempt):
         'stale':'The proposal became stale and cannot be executed.',
     }
     stages.append({'title':'Save / final outcome','summary':endings.get(status,'No game changes committed.' if status.endswith('error') or status=='rejected' else 'Processing has not completed.'),'status':status})
-    return redact({'id':attempt['id'],'action':attempt['request']['action'],'turn':attempt.get('target_turn'),'status':status,'kind':attempt.get('kind'),'started_at':attempt.get('started_at'),'duration_ms':attempt.get('duration_ms'),'parent_attempt':attempt.get('parent_attempt'),'stages':stages})
+    action = (trace.get('interpretation') or {}).get('display_action', attempt['request']['action'])
+    return redact({'id':attempt['id'],'action':action,'turn':attempt.get('target_turn'),'status':status,'kind':attempt.get('kind'),'started_at':attempt.get('started_at'),'duration_ms':attempt.get('duration_ms'),'parent_attempt':attempt.get('parent_attempt'),'stages':stages})
 
 
 def stage(trace, title, summary, *, items=None, data=None, status="complete"):

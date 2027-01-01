@@ -6,8 +6,10 @@
 <meta name="theme-color" content="#10151d">
 <title>AI Storyteller</title>
 <link rel="stylesheet" href="/assets/reader.css">
+<link rel="stylesheet" href="/assets/actions.css">
 <script defer src="/assets/passages.js"></script>
 <script defer src="/assets/journal.js"></script>
+<script defer src="/assets/actions.js"></script>
 <script defer src="/assets/game.js"></script>
 </head>
 <body>
@@ -80,9 +82,14 @@
       <form id="turn">
         <div class="input-heading">
           <label for="action"><svg aria-hidden="true"><use href="#quill"/></svg>Your next move</label>
+          <button id="add-action" class="secondary" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#plus"/></svg>Add action</button>
           <select class="testing-only" id="intent" aria-label="Input mode">
             <option value="story">Story action</option><option value="inspect">Ask about stats · no turn</option>
           </select>
+        </div>
+        <div id="queue" hidden>
+          <ol id="steps" aria-label="Queued actions"></ol>
+          <p id="queue-note" role="status"></p>
         </div>
         <div class="composer">
           <textarea id="action" rows="2" placeholder="What do you do or say?" maxlength="2000" required></textarea>
@@ -92,6 +99,7 @@
             <button id="send" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Act<svg aria-hidden="true"><use href="#arrow"/></svg></button>
           </div>
         </div>
+        <div id="action-help">Choose an underlined word or select a phrase in the story to act on it.</div>
         <div id="cell-actions" class="suggestions" hidden>
           <button type="button" data-action="Look around"><svg aria-hidden="true"><use href="#eye"/></svg>Look around</button>
           <button type="button" data-action="I listen in the dark."><svg aria-hidden="true"><use href="#ear"/></svg>Listen</button>
@@ -169,5 +177,22 @@
     </div>
   </section>
 </main>
+<button id="selection-action" type="button" class="secondary" hidden>Act on selection</button>
+<dialog id="action-dialog" aria-labelledby="dialog-title">
+  <div class="dialog-top">
+    <span id="dialog-kicker"></span>
+    <button id="close-action" type="button" aria-label="Close">×</button>
+  </div>
+  <h2 id="dialog-title"></h2>
+  <div id="action-options"></div>
+  <form id="action-form" hidden>
+    <div id="action-fields"></div>
+    <p id="action-note"></p>
+    <div class="tools">
+      <button id="action-back" type="button" class="secondary">Back</button>
+      <button id="queue-action" class="primary">Queue action</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

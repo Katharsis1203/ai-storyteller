@@ -1,4 +1,4 @@
-# AI Storyteller 0.7.0
+# AI Storyteller 0.8.0
 
 ## Start on Windows
 
@@ -7,7 +7,9 @@ After [first installation](#first-installation), double-click **Start.cmd** in t
 - Game — http://127.0.0.1:8000/
 - Playtest — http://127.0.0.1:8000/playtest
 
-See the [architecture review and measurements](docs/overhaul.md) for the 0.7.0 changes.
+**Try interactive actions.** Click a dotted underline, highlight a phrase in a recent passage, or choose **Add action**. Select **Examine → door**, then **Queue action → Act**. Click the newly discovered object to plan a follow-up. You can also interact through **Journal → Inventory** or **Nearby**.
+
+Queue up to six attempts. Select a step to edit it, use the arrows to reorder it, or remove it with ×. Additional writing gives your character dialogue and flavour. Leave the queue empty for the usual freeform play. See [interactive actions](docs/interactive-actions.md) for details and examples.
 
 A local text RPG with a Python rules engine, SQLite saves and optional Groq narration. Requires Python 3.11 or newer.
 

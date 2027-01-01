@@ -14,6 +14,10 @@ At the model boundary, [OptionalEntries](../model_input.py) treats JSON `null` a
 
 [Transport](../provider.py) handles timeouts, response envelopes and rate limits. [Model input](../model_input.py) validates the complete content against each stage schema. The offline [benchmark](../benchmark.py) uses synthetic replies and a temporary database.
 
+## Queued actions in 0.8.0
+
+[Player-built requests](interactive-actions.md) skip both interpretation stages. In live mode, an explicit physical approach adds one narrow `assess` call for the batch. The normal narrator still runs. The usage report includes both stages. Compare reported usage on successful saves, including failed submissions, before estimating savings.
+
 ## Prompt reliability in 0.7.2
 
 The shorter prompts in 0.7.1 sometimes led to an extra interpretation and a failed narration on a simple greeting. The interpreter again receives explicit types, bounds, allowed commands and detailed action guidance. When material, condition or properties already appear in the visible facts, the interpreter can look them up by ID. The engine retains the full records for validation.

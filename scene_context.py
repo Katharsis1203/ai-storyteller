@@ -38,7 +38,7 @@ class Scene:
             if request.action.lower().startswith("/reaction "):
                 game["reactions"] = zone.reaction_options(game["recent"][:3], world, state)
             scope = situation.scope(world, state, known)
-            entries = situation.recall(db, game_id, scope, action=request.action)
+            entries = situation.recall(db, game_id, scope, action="" if request.queue else request.action)
             if live and not attempt.confirmed:
                 world["_views"] = {
                     npc["id"]: view for npc in zone.actors(world, state)
@@ -46,8 +46,15 @@ class Scene:
                 }
         if live and world.get("npcs"):
             world["_scene_history"] = scene_history(game["messages"], recent)
-        memory = Memory(world, state, known, local_history(game["messages"], recent))
-        attempt.trace["memory_sources"] = memory.sources
+        scene = cls.from_history(world, state, known, game["messages"], recent, entries)
+        attempt.trace["memory_sources"] = scene.memory.sources
+        return scene
+
+    @classmethod
+    def from_history(cls, world, state, known, messages, recent, entries):
+        """Give the reader and rule checks the same local, grounded props."""
+        memory = Memory(world, state, known, local_history(messages, recent))
+        world = dict(world)
         entries = [s for s in entries if memory.consistent_with_backend(s["detail"])]
         world.update(
             _situation=entries,

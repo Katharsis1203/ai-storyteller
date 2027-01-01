@@ -4,6 +4,8 @@
 
 ## Reading and testing
 
+The reader links visible entities in recent story passages, inventory and nearby observations to [interactive actions](interactive-actions.md). Highlighting a phrase also offers a contextual menu. **Add action** opens the same controls without a text selection.
+
 The story, character details, known surroundings and pending decisions are available in normal play. The **Testing** switch starts off. It reveals the test start, playtest runner, command shortcuts, stats selector, mechanical feedback and diagnostics. Turning it off restores story input and keeps the current draft. The browser stores this preference separately from the save. Switching modes costs no turn or model call. The switch controls visibility only. The local API still returns the same data.
 
 Select words and choose **Dialogue** to surround them with quotation marks. With no selection it inserts a pair and places the cursor inside. **Enter** adds a line. **Ctrl+Enter** or **Command+Enter** submits the turn.

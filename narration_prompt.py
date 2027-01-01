@@ -184,12 +184,17 @@ def build_plan(*, before, resolution, origin, scene, summary, action, known, dis
     offer_replies = local_scene and not directed and bool(zone.reaction_actor(outcomes, origin, after))
     decided = any(map(zone.decided, outcomes))
     entities = scene.get("_situation_entities") if not rejected and not resolution.unresolved else None
-    allow_items = bool(entities) and not decided and not resolution.extracted
+    queued = interpretation.get("source") == "player queue"
+    allow_items = bool(entities) and not decided and not resolution.extracted and not queued
     reviews = experience.missing_reviews(origin, resolution, interpretation)
     shown_ids = set()
     commands = [o["command"] for o in outcomes if o.get("command")]
     kinds = {cmd["type"] for cmd in commands}
     guides = [instructions.strip(), *_outcome_guides(resolution, commands, kinds)]
+    if queued:
+        guides.append("The player selected the actions in action_outcomes. Additional prose is for speech and "
+                      "characterization only. Narrate those outcomes in order. Never grant other actions, "
+                      "transfers, discoveries or new items. A conversation alone changes no possessions or access.")
     if world["npcs"] or "social" in kinds:
         guides.append(CAST_GUIDE)
     if entities:
