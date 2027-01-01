@@ -14,9 +14,30 @@ At the model boundary, [OptionalEntries](../model_input.py) treats JSON `null` a
 
 [Transport](../provider.py) handles timeouts, response envelopes and rate limits. [Model input](../model_input.py) validates the complete content against each stage schema. The offline [benchmark](../benchmark.py) uses synthetic replies and a temporary database.
 
+## Prompt efficiency in 0.7.1
+
+The interpreter still receives the same local history and the full set of available actions. Its guide describes optional fields by omission and gives string length limits in a compact form. When an object's material, condition or properties already appear in the visible facts, the interpreter can look them up by ID. The engine retains the full records for validation.
+
+The narrator gets instructions for the actions that actually resolved. A remembered throw in the player's text cannot trigger throw guidance. Even an empty scene can acquire new temporary details. The guide for editing old details appears only when entries exist.
+
+The benchmark submits the same first-turn observation in both starts. These are local token counts for the message text using the o200k_base vocabulary. Provider framing, generated responses, failures and later turns are outside this measurement.
+
+| Opening | Stage | Checkpoint 189f929 | 0.7.1 |
+| --- | --- | ---: | ---: |
+| Normal | Interpretation | 1,900 | 1,671 |
+| Normal | Narration | 977 | 744 |
+| Normal | Combined | 2,877 | 2,415 |
+| Devoted | Interpretation | 3,016 | 2,621 |
+| Devoted | Narration | 1,196 | 933 |
+| Devoted | Combined | 4,212 | 3,554 |
+
+Run `python benchmark.py` for characters. With the optional `tiktoken` package installed, run `python benchmark.py --tokens` for local token counts. The first token count may download the vocabulary. Neither mode uses Groq. To assess live play, compare [reported usage](diagnostics.md) alongside interpretation quality, retries and saved outcomes.
+
 ## Worked example
 
 For HTTP 429 inspect the failed stage and provider response. A short token limit and a daily limit have different retry windows. Use the actual response for that attempt. A valid API key can still encounter throttling.
+
+If narration failed after a successful interpretation, resubmit the unchanged action on the same save. A matching [retry](persistence.md) can skip the interpreter call. The process backlog shows “Reuse interpretation” when that happens.
 
 ## What to watch when extending it
 

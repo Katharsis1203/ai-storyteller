@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict
 import player_events
 from attempts import TurnRequest, reserve_request
 from chains import tree_lines
-from diagnostics import APP_VERSION, redact, utc_now
+from diagnostics import APP_VERSION, redact, token_summary, utc_now
 from engine import generate_turn
 from game_views import read_game, snapshot
 from identity import IdentityView
@@ -106,6 +106,7 @@ def export_debug_report(game_id: str):
         "game": game, "world": WORLDS[game["state"]["location"]],
         "prompts": {"mechanics_contract": PROMPT, "interpreter": INTERPRETER_PROMPT, "narrator": NARRATOR_PROMPT},
         "attempts": attempts,
+        "token_usage": token_summary(attempts),
         "state_events": events, "mechanical_rules": {"catalog": CATALOG, "injuries": INJURIES, "injury_guide": INJURY_GUIDE, "recovery": RECOVERY},
     })
     report = IdentityView(WORLDS[game["state"]["location"]], game["state"]).project(report)

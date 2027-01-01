@@ -110,7 +110,7 @@ def _play(attempt, narrate):
 def _interpret(attempt, scene):
     if not attempt.confirmed:
         return interpret_action(attempt.request.action, attempt.game, scene.world, call_model,
-                                attempt.trace, attempt.data["mode"], scene.memory)
+                                attempt.trace, attempt.data["mode"], scene.memory, retry=attempt.retry)
     decision = attempt.confirmed["decision"]
     attempt.trace["interpretation"] = decision
     stage(attempt.trace, "2. Use player-approved interpretation",

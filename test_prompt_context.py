@@ -5,7 +5,9 @@ from pydantic import ValidationError
 
 import engine
 import interpreter
+from rules import Resolution
 from diagnostics import readable_attempt
+from identity import IdentityView
 from perception import visible_world
 
 
@@ -98,3 +100,54 @@ class PromptContextTests(unittest.TestCase):
         summary = next(s["summary"] for s in result["stages"] if s["title"]=="Model token usage")
         self.assertIn("2,600", summary)
         self.assertIn("partial", summary)
+
+
+class NarrationPromptTests(unittest.TestCase):
+    def plan(self, *commands, current=(), actor=False):
+        state = engine.WORLD["initial_state"]
+        cast = [dict(id="local", name="Ada", location="cell", unknown_name="the visitor")] if actor else []
+        scene = dict(engine.WORLD, npcs=cast, _situation_entities=["cell", "player"],
+                     _situation=current, _scene_history=["The visitor makes a promise."])
+        outcomes = [dict(status="applied", command=cmd, message="Resolved.") for cmd in commands]
+        return engine.build_plan(
+            before=state, resolution=Resolution(state, outcomes, []), origin=scene, scene=scene,
+            summary="It is your turn.", action="I remember a throw and a strike.", known=set(),
+            discovered=set(), history=[], view=IdentityView(scene, state), interpretation={},
+            instructions=engine.PROMPT + "\n" + engine.NARRATOR_PROMPT, directed=False, rejected=False)
+
+    def test_narration_uses_resolved_outcomes_not_action_keywords(self):
+        idle = self.plan(dict(type="observe")).messages[0]["content"]
+        self.assertNotIn("releases the item", idle)
+        self.assertNotIn("retains its tool", idle)
+        combined = self.plan(dict(type="apply_force", method="strike"), dict(type="throw"))
+        guide = combined.messages[0]["content"]
+        self.assertIn("releases the item", guide)
+        self.assertIn("retains its tool", guide)
+        self.assertIn("target_changed", guide)
+
+    def test_dialogue_requires_summary_and_explicit_disclosure_for_names(self):
+        exchange = dict(type="social", response="speak", actor="local")
+        guide = self.plan(exchange, actor=True).messages[0]["content"]
+        self.assertIn("narration and summary must be nonempty strings", guide)
+        self.assertIn("unknown_name", guide)
+        self.assertNotIn("say their exact stored name", guide)
+        intro = self.plan(dict(exchange, disclosures=["name"]), actor=True)
+        self.assertIn("say their exact stored name", intro.messages[0]["content"])
+
+    def test_scene_memory_add_always_available_and_edits_require_visible_entries(self):
+        empty = self.plan(dict(type="observe"))
+        guide = empty.messages[0]["content"]
+        for term in ("operation=add", "prop=", "new_items", "placement=floor"):
+            self.assertIn(term, guide)
+        self.assertNotIn("operation=update", guide)
+        self.assertNotIn("placement=player", guide)
+        self.assertFalse(empty.shown_ids)
+        detail = "A small mug rests beside the door."
+        active = self.plan(dict(type="wait"), actor=True, current=[dict(id=4, detail=detail, entities=["cell"])])
+        guide = active.messages[0]["content"]
+        for term in ("operation=update", "remove", "placement=player", "unknown_name"):
+            self.assertIn(term, guide)
+        self.assertEqual(active.shown_ids, {4})
+        self.assertIn(detail, active.messages[3]["content"])
+        self.assertIn("It is your turn.", active.messages[2]["content"])
+        self.assertIn("The visitor makes a promise.", active.messages[2]["content"])

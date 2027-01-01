@@ -1,11 +1,12 @@
 """Route one player input through deterministic grammar or the bounded AI interpreter."""
+import hashlib
 import json
 import re
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 import zone
-from diagnostics import stage
+from diagnostics import APP_VERSION, stage
 from intent import content_terms
 from interpreter_context import (
     Candidate, Interpretation, INTERPRETER_PROMPT, catalog, check_catalog,
@@ -17,7 +18,7 @@ from memory import Memory, local_state
 from model_input import InvalidModelOutput
 from objects import item_key, personal_sample, pickup_key, recover_loose_item
 from perception import contact_sound, explored, inspection_options, known_features, target_hints, visible_world
-from rules import parse_action
+from rules import RULES_VERSION, parse_action
 
 
 class InteractionReview(BaseModel):
@@ -198,7 +199,25 @@ def local_world(scene, state, action, known):
     return world
 
 
-def interpret_action(action, game, world, call_model, trace, mode, memory=None):
+def _retry_proposal(retry, messages, data, trace):
+    """The save, revision and model already match. Check the entire current input too."""
+    payload = json.dumps([APP_VERSION, RULES_VERSION, messages], ensure_ascii=False)
+    trace["prompt_id"] = hashlib.sha256(payload.encode()).hexdigest()
+    if not retry or retry["prompt_id"] != trace["prompt_id"]:
+        return None
+    try:
+        parsed = Interpretation.model_validate_json(retry["proposal"])
+        check_catalog(parsed, data)
+    except (ValidationError, InvalidModelOutput):
+        return None
+    trace["reused_interpretation"] = retry["attempt_id"]
+    stage(trace, "Reuse interpretation",
+          "The same turn reached narration before. Rechecking its proposal against the current rules.",
+          data={"source_attempt": retry["attempt_id"]})
+    return parsed
+
+
+def interpret_action(action, game, world, call_model, trace, mode, memory=None, *, retry=None):
     known = known_features(game)
     scene = world
     world = local_world(scene, game["state"], action, known)
@@ -221,8 +240,10 @@ def interpret_action(action, game, world, call_model, trace, mode, memory=None):
     if options:
         data["inspection_options"] = options
     messages = interpretation_messages(action, memory.facts, data, current, memory.history)
-    parsed = translate(messages, data, call_model, trace)
-    parsed = review_fallback(parsed, action, game["state"], world, call_model, trace)
+    parsed = _retry_proposal(retry, messages, data, trace)
+    if parsed is None:
+        parsed = translate(messages, data, call_model, trace)
+        parsed = review_fallback(parsed, action, game["state"], world, call_model, trace)
     result = decide(parsed,action,world,trace,'ai')
     if any(c["type"] == "observe" for c in result["commands"]):
         result["discoveries"] = sorted(options.keys() & set(parsed.discoveries))

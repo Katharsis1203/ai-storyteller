@@ -1,4 +1,5 @@
 """Offline tests for the boundary between player wording, model proposals and requests."""
+from copy import deepcopy
 import json
 import unittest
 
@@ -29,8 +30,8 @@ class InterpreterBoundaryTests(unittest.TestCase):
         return interpreter.interpretation_messages("I look up", {}, data, state, [])
 
     def test_prompt_sizes_and_capabilities(self):
-        # Pre-overhaul input characters for fixed probes, excluding history and memory.
-        for room, baseline in (("cell", 9402), ("watchroom", 12866), ("inn", 9039)):
+        # Character baselines before prompt compaction, excluding history and memory.
+        for room, baseline in (("cell", 7871), ("watchroom", 11531), ("inn", 7803)):
             with self.subTest(room=room):
                 messages = self.probe(room)
                 self.assertLess(sum(len(m["content"]) for m in messages), 0.9 * baseline)
@@ -42,6 +43,7 @@ class InterpreterBoundaryTests(unittest.TestCase):
                 available = {t for name in commands if name != "null"
                              for t in guide[name]["type"].split("|")}
                 self.assertEqual(available, set(catalog["simple_requests"]) | set(interpreter.command_types(catalog)))
+                self.assertTrue({"pickup", "extract", "apply_force", "throw"} <= available)
                 if room == "cell":
                     self.assertNotIn("social", available)
                     self.assertNotIn("reflection", messages[0]["content"])
@@ -52,6 +54,44 @@ class InterpreterBoundaryTests(unittest.TestCase):
                 if room == "inn":
                     self.assertNotIn("interact", available)
                     self.assertNotIn("rituals", messages[0]["content"])
+
+    def test_projection_omits_only_repeated_facts_and_keeps_targets_and_history(self):
+        state = dict(objects={
+            "rag": dict(name="Dark rag", location="cell", source="narration", condition="intact",
+                        material="linen", properties=dict(wear="worn", position="near the door")),
+            "spool": dict(name="Spool", location="cell", material="wood", properties=dict(size="small")),
+        }, item_owners={"rag": "floor"})
+        catalog = dict(simple_requests=["observe"],
+                       features={"bar": dict(integrity=30, discretionary=["Sheds flakes."], condition="Rusted.")},
+                       apply_force={"bar": dict(material="iron", condition="corroded", methods=["pull"]),
+                                    "rag": dict(material="linen")})
+        facts = dict(rag=dict(condition="intact", material="linen", wear="worn"),
+                     bar=dict(integrity=30, discretionary=["Sheds flakes."], material="iron", condition="attached"))
+        history = [dict(role="user", content="I point at the rag."),
+                   dict(role="assistant", content="It lies near the door.")]
+        before = deepcopy((state, catalog, facts, history))
+        messages = interpreter.interpretation_messages("I take it.", facts, catalog, state, history)
+        payload = json.loads(messages[1]["content"].split("\n", 1)[1])
+        self.assertEqual(payload["entity_facts"], facts)
+        self.assertEqual(payload["state"]["objects"]["rag"],
+                         dict(name="Dark rag", location="cell", source="narration",
+                              properties=dict(position="near the door")))
+        self.assertEqual(payload["state"]["objects"]["spool"], state["objects"]["spool"])
+        self.assertEqual(payload["state"]["item_owners"], state["item_owners"])
+        self.assertEqual(payload["catalog"]["features"]["bar"], dict(condition="Rusted."))
+        self.assertEqual(payload["catalog"]["apply_force"],
+                         {"bar": dict(condition="corroded", methods=["pull"]), "rag": {}})
+        self.assertEqual(messages[2:-2], history)
+        self.assertEqual((state, catalog, facts, history), before)
+
+    def test_optional_fields_can_be_omitted_without_changing_validation(self):
+        guide = interpreter.field_guide(("observe",), ("throw",))
+        self.assertIn("target?", guide["ThrowCommand"])
+        self.assertNotIn("null", guide["ThrowCommand"]["target?"])
+        attempt = dict(type="throw", item="rag")
+        first = self.candidate("I toss the rag", attempt)
+        second = self.candidate("I toss the rag", dict(attempt, target=None))
+        self.assertEqual(first.command, second.command)
 
     def test_scene_request_enum_matches_catalog_validation(self):
         data = {"simple_requests": ["wait"], "interact": {"wheel": "Turn wheel"}}

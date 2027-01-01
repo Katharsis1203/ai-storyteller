@@ -10,6 +10,8 @@ Reading the story alone could not distinguish a bad interpretation from a bad su
 
 Stages 1–3 show input, interpretation and arguments. Stage 3a describes fallback. Stage 4 previews validation, 4a evaluates consequences, 4b reviews damage and 4c shows the request tree. Stages 5–7 cover intent, resolution and narration. The final status identifies whether anything committed. Branches can omit stages.
 
+“Model token usage” lists the provider's counts for each call in the attempt. A reused interpretation lists its original attempt ID and adds no new interpreter usage. The full JSON debug report includes `token_usage` with totals per stage across the save. Reported tokens per saved live turn divide all reported usage, including failed attempts and previews, by committed Groq-mode turns. Demo turns are excluded. Missing reports make totals partial. A total-only response contributes to the total without inventing an input/output split. The totals cover this save only.
+
 ## Worked example
 
 Start with the saved turn number and final status. Compare the requested action with the evidence, then compare the saved delta with the narration. A proposal and its confirmed execution can both show a preview of the same effect.

@@ -16,6 +16,10 @@ SQLite stores `games`, `messages`, `turn_changes`, `turn_requests`, `pending_act
 
 The player confirms a throw, then narration fails. The stored proposal can be retried without interpreting the text again. A successful root owns its child tree. Replaying child nodes separately would double-count effects.
 
+For ordinary turns, `narration_retries` keeps at most one validated interpreter proposal per save after a narration failure. A retry must match the save revision, model, app and rules versions, and the full rebuilt interpreter prompt including player text. This works across page refreshes. Changing the request ID does not grant a second effect.
+
+The game checks the proposal schema, catalogue and intent again and resolves all effects against the current save. A cache miss falls back to normal interpretation. Failed interpretation, redacted evidence, inspections and pending confirmations do not create a retry entry. A successful turn clears the row in the save transaction. The cache contains no provisional game state.
+
 ## What to watch when extending it
 
 Back up the database before changing schema. `upgrade_state` fills missing fields and uses explicit history where available. Existing incorrect deductions never receive automatic refunds. Test reopening an old save and racing two submissions.

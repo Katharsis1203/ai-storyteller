@@ -1,4 +1,5 @@
 """Repeatable local measurements. Uses temporary saves and synthetic provider replies."""
+import argparse
 import json
 import os
 import statistics
@@ -48,7 +49,7 @@ def provider_reply(payload):
                           json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(payload)}}]})
 
 
-def prompt_sizes(client, start):
+def prompt_sizes(client, start, count=len):
     game_id = client.post("/api/games?start=" + start).json()["id"]
     action = "I survey my surroundings very carefully."
     proposal = dict(actions=[dict(label="Observe", evidence=action, classification="explicit",
@@ -60,7 +61,7 @@ def prompt_sizes(client, start):
         result.raise_for_status()
         if result.json()["revision"] != 1 or post.call_count != 2:
             raise RuntimeError("Expected one interpreted and narrated turn")
-        return [sum(len(m["content"]) for m in call.kwargs["json"]["messages"])
+        return [sum(count(m["content"]) for m in call.kwargs["json"]["messages"])
                 for call in post.call_args_list]
 
 
@@ -76,16 +77,25 @@ def history(client, turns):
         print(f"{name} snapshot, {turns} turns: {len(read().content):,} bytes, median {median_ms(read)} ms")
 
 
-def run():
+def run(tokens=False):
+    count = len
+    unit = "characters"
+    if tokens:
+        import tiktoken  # Optional benchmark tool. The game does not need a tokenizer.
+        encoding = tiktoken.get_encoding("o200k_base")
+        count = lambda text: len(encoding.encode_ordinary(text))
+        unit = "message tokens (o200k_base, excludes chat formatting)"
     with tempfile.TemporaryDirectory() as folder, patch.dict(
             os.environ, STORYTELLER_DB=str(Path(folder) / "benchmark.db"), STORYTELLER_MODE="demo"
     ), TestClient(main.app) as client:
         print(f"Six roots, 200 objects, resolution only: median {batch()} ms")
         for start in ("normal", "devoted"):
-            interpreter, narrator = prompt_sizes(client, start)
-            print(f"{start} input characters: interpreter {interpreter:,}, narrator {narrator:,}")
+            interpreter, narrator = prompt_sizes(client, start, count)
+            print(f"{start} input {unit}: interpreter {interpreter:,}, narrator {narrator:,}, combined {interpreter+narrator:,}")
         history(client, 25)
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tokens", action="store_true", help="Count message text with optional tiktoken")
+    run(**vars(parser.parse_args()))

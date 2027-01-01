@@ -3,7 +3,7 @@ import os
 import re
 from datetime import datetime, timezone
 
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.7.1"
 SECRET_FIELDS = {"authorization", "api_key", "groq_api_key", "access_token", "refresh_token", "password"}
 
 
@@ -36,6 +36,54 @@ def _redact(value, key):
     return value
 
 
+def _reported_tokens(call):
+    counts = (call.get("response") or {}).get("usage")
+    if isinstance(counts, dict):
+        inputs, outputs, total = (counts.get(k) for k in ("prompt_tokens", "completion_tokens", "total_tokens"))
+        if all(type(n) is int and n >= 0 for n in (inputs, outputs)):
+            return inputs, outputs, inputs + outputs
+        if type(total) is int and total >= 0:
+            return None, None, total
+    return None, None, None
+
+
+def token_summary(attempts):
+    """Full export only. Include unsuccessful requests, without charging reused proposals twice."""
+    stages = {}
+    committed = reused = reported = missing = 0
+    for attempt in attempts:
+        trace = attempt.get("trace", {})
+        committed += attempt.get("mode") == "groq" and attempt.get("status") == "committed"
+        reused += "reused_interpretation" in trace
+        for call in trace.get("calls", ()):
+            stage = stages.setdefault(call["stage"], dict(calls=0, missing_usage=0, total_only=0,
+                                                          input_tokens=0, output_tokens=0, reported_tokens=0))
+            stage["calls"] += 1
+            inputs, outputs, total = _reported_tokens(call)
+            if total is None:
+                stage["missing_usage"] += 1
+                missing += 1
+                continue
+            stage["reported_tokens"] += total
+            reported += total
+            if inputs is None:
+                stage["total_only"] += 1
+            else:
+                stage["input_tokens"] += inputs
+                stage["output_tokens"] += outputs
+    for values in stages.values():
+        if values["calls"] == values["missing_usage"]:
+            values["reported_tokens"] = None
+        if values["calls"] == values["missing_usage"] + values["total_only"]:
+            values["input_tokens"] = values["output_tokens"] = None
+    if stages and all(v["reported_tokens"] is None for v in stages.values()):
+        reported = None
+    return dict(by_stage=stages, reported_tokens=reported, calls_missing_usage=missing,
+                reused_interpretations=reused, saved_live_turns=committed,
+                reported_tokens_per_saved_live_turn=round(reported / committed, 1)
+                if committed and reported is not None else None)
+
+
 def readable_attempt(attempt):
     """Observable stage records and outcomes, not private model reasoning."""
     trace=attempt.get('trace',{})
@@ -46,16 +94,19 @@ def readable_attempt(attempt):
     usage = []
     total = 0
     for call in calls:
-        counts = (call.get("response") or {}).get("usage") or {}
-        if isinstance(counts, dict) and all(type(counts.get(k)) is int and counts[k] >= 0
-                                            for k in ("prompt_tokens", "completion_tokens")):
-            inputs, outputs = counts["prompt_tokens"], counts["completion_tokens"]
-            total += inputs + outputs
-            usage.append(f"{call['stage']} | {inputs:,} input + {outputs:,} output")
+        inputs, outputs, tokens = _reported_tokens(call)
+        if tokens is None:
+            continue
+        total += tokens
+        detail = f" ({inputs:,} input + {outputs:,} output)" if inputs is not None else ""
+        usage.append(f"{call['stage']} | {tokens:,} tokens{detail}")
     if usage:
         coverage = " (partial)" if len(usage) < len(calls) else ""
         stages.append({"title":"Model token usage", "status":"info",
                        "summary":f"{total:,} reported tokens for this attempt{coverage}.", "items":usage})
+    elif calls:
+        stages.append({"title":"Model token usage", "status":"info",
+                       "summary":"The provider returned no usage counts for this attempt."})
     if attempt.get('error'):
         error_stage={'title':'Error','summary':attempt['error'].get('message','The attempt failed.'),'status':'error'}
         errors=[{'stage':call['stage'],'details':call['error']} for call in trace.get('calls',[]) if call.get('error')]

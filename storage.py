@@ -84,6 +84,11 @@ def _create_schema(db):
             payload TEXT NOT NULL, status TEXT NOT NULL,
             PRIMARY KEY(game_id, request_id)
         );
+        CREATE TABLE IF NOT EXISTS narration_retries (
+            game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL, model TEXT NOT NULL, prompt_id TEXT NOT NULL,
+            attempt_id TEXT NOT NULL, proposal TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS state_events (
             id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id),
             revision INTEGER NOT NULL, request_id TEXT NOT NULL, sequence INTEGER NOT NULL,

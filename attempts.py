@@ -123,6 +123,7 @@ class Attempt:
     confirmed: dict | None
     data: dict
     started: float
+    retry: dict | None = None
 
     @property
     def trace(self):
@@ -144,7 +145,32 @@ class Attempt:
         stage(data["trace"], "1. Read current input", request.action,
               data={"revision": request.revision, "actor": "player", "kind": kind})
         save_attempt(db, data)
-        return cls(game, request, confirmed, data, time.monotonic())
+        retry = None
+        if kind == "story" and data["mode"] == "groq":
+            row = db.execute("""SELECT prompt_id,attempt_id,proposal FROM narration_retries
+                                WHERE game_id=? AND revision=? AND model=?""",
+                             (game["id"], request.revision, data["model"])).fetchone()
+            if row:
+                retry = dict(row)
+        return cls(game, request, confirmed, data, time.monotonic(), retry)
+
+    def _remember_interpretation(self, db):
+        """Keep at most one proposal per save. Never cache a decision or a state patch."""
+        calls = self.trace.get("calls", ())
+        decision = self.trace.get("interpretation", {})
+        if (self.data["kind"] != "story" or not calls or calls[-1]["stage"] != "narrate"
+                or decision.get("source") != "ai" or decision["decision"] != "execute"
+                or "reused_interpretation" in self.trace):
+            return
+        proposal = decision["interpretation"]
+        if redact(proposal) != proposal:
+            return
+        # Another turn may already have advanced this save while the call was in flight.
+        db.execute("""INSERT OR REPLACE INTO narration_retries
+                      (game_id,revision,model,prompt_id,attempt_id,proposal)
+                      SELECT id,revision,?,?,?,? FROM games WHERE id=? AND revision=?""",
+                   (self.data["model"], self.trace["prompt_id"], self.data["id"],
+                    json.dumps(proposal), self.game["id"], self.request.revision))
 
     def preview(self, decision, changes):
         status = "needs_clarification" if decision["decision"] == "clarify" else "awaiting_confirmation"
@@ -173,6 +199,10 @@ class Attempt:
         if self.data["kind"] == "inspection":
             return
         game_id = self.game["id"]
+        if status == "model_error":
+            self._remember_interpretation(db)
+        elif status == "committed":
+            db.execute("DELETE FROM narration_retries WHERE game_id=?", (game_id,))
         if self.confirmed:
             if status in ("committed", "conflict"):
                 _close(db, game_id, self.confirmed, "confirmed" if status == "committed" else "stale",

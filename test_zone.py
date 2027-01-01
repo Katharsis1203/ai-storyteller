@@ -84,12 +84,12 @@ class SevenLocksTests(TestCase):
         reply = test_app.StorytellerTests.reply
         action = '"So what is your name, anyway?"'
         wrong = 'The rat replies, "They call me Whisker."'
-        def exchange(disclosures, fail=False):
+        def exchange(disclosures, fail=False, retry=False):
             cmd = dict(type="social",actor="pipkin",response="speak",disclosures=disclosures)
             candidate = dict(label="Ask name",classification="explicit",evidence=action,
                              explanation="Talk to the rat",command=cmd)
-            responses = [reply(self,{"actions":[candidate]}),
-                         reply(self,status=429) if fail else reply(self,dict(narration=wrong,summary=wrong))]
+            responses = [] if retry else [reply(self,{"actions":[candidate]})]
+            responses.append(reply(self,status=429) if fail else reply(self,dict(narration=wrong,summary=wrong)))
             with patch.dict(os.environ,STORYTELLER_MODE="groq",GROQ_API_KEY="test-only"),patch.object(
                     engine.httpx,"post",side_effect=responses) as post:
                 if fail:
@@ -98,7 +98,7 @@ class SevenLocksTests(TestCase):
                     self.assertEqual(response.status_code,502)
                 else:
                     self.act(action)
-            self.assertEqual(post.call_count,2)
+            self.assertEqual(post.call_count, 1 if retry else 2)
             scene = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"].split("\n",1)[1])
             self.assertEqual(scene["npcs"][0]["name"],"Pipkin")
             self.assertFalse(scene["npcs"][0]["acquainted"])
@@ -109,7 +109,7 @@ class SevenLocksTests(TestCase):
         reg = test_registry.Registry(self.db,"cell",self.game["id"])
         self.assertFalse(reg.get_property("pipkin","acquainted"))
         self.assertNotIn("npc_state",main.read_game(self.game["id"])["state"])
-        exchange(["name"])
+        exchange(["name"], retry=True)
         saved = main.read_game(self.game["id"])
         self.assertTrue(saved["state"]["npc_state"]["pipkin"]["acquainted"])
         self.assertTrue(reg.get_property("pipkin","acquainted"))
