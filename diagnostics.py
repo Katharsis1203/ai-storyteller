@@ -3,7 +3,7 @@ import os
 import re
 from datetime import datetime, timezone
 
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.7.2"
 SECRET_FIELDS = {"authorization", "api_key", "groq_api_key", "access_token", "refresh_token", "password"}
 
 

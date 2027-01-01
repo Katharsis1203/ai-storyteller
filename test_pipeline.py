@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 import engine
 import experience
+import interpreter
 import main
 import registry
 import test_registry
@@ -32,6 +33,37 @@ class PipelineTests(unittest.TestCase):
         return self.client.post(self.base + "/turn" + ("?recent=true" if recent else ""), json={
             "revision": revision, "action": action, "request_id": request_id,
         })
+
+    def test_reversed_listener_and_summary_checklist_complete_one_exchange(self):
+        self.game = self.client.post("/api/games?start=devoted").json()
+        action = '"Hey big guy, hungry?" I ask the talking rat.'
+        proposal = dict(actions=[dict(
+            label="Ask about hunger", evidence=action, classification="explicit",
+            explanation="The player addresses a greeting and question to the rat.",
+            command=dict(type="social", actor="player", response="speak", subject="pipkin",
+                         player_intent="Ask the rat if it is hungry.", disclosures=[], request=None))])
+        reply = dict(narration='The rat squeaks, "Always. A fine crumb would do wonders."',
+                     summary="Pipkin would welcome a crumb.", timing="now", participants=["player", "pipkin"],
+                     active_agreements=[], appearance_changes=[], next_move="player",
+                     scene_note="Pipkin confirms its hunger.", reflections={"1": {"trust": 1}})
+        responses = [httpx.Response(200, request=httpx.Request("POST", "https://example.invalid"),
+                     json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(v)}}]})
+                     for v in (proposal, reply)]
+        with patch.dict(os.environ, STORYTELLER_MODE="groq", GROQ_API_KEY="fixture"), patch.object(
+                engine.httpx, "post", side_effect=responses) as post:
+            result = self.play(action, 0, "ask")
+        self.assertEqual(result.status_code, 200, result.text[:200])
+        self.assertEqual(post.call_count, 2)
+        game = result.json()
+        self.assertIsNone(game["pending_action"])
+        self.assertEqual(game["revision"], 1)
+        self.assertEqual(game["messages"][-1]["content"], reply["narration"])
+        self.assertEqual(game["state"], self.game["state"])
+        self.assertNotIn("pipkin", json.dumps(game).lower())
+        actors = registry.Registry(self.db, "cell", game["id"])
+        self.assertFalse(actors.get_property("pipkin", "acquainted"))
+        self.assertEqual(experience.recall(self.db, game["id"], "pipkin")["trust"], 1)
+        self.assertNotIn("next_move", game["summary"])
 
     def test_social_review_with_echoed_input_key_commits_once(self):
         self.game = self.client.post("/api/games?start=devoted").json()
@@ -146,6 +178,40 @@ class PipelineTests(unittest.TestCase):
 
 
 class ContextTests(unittest.TestCase):
+    def test_only_plain_conversation_with_one_identified_listener_can_swap_roles(self):
+        def resolve(cast, **details):
+            cmd = dict(type="social", actor="player", subject="visitor", response="speak")
+            cmd.update(details)
+            proposal = interpreter.Interpretation(actions=[dict(
+                label="Ask", evidence="I ask the visitor", classification="explicit",
+                explanation="A question", command=cmd)])
+            messages = [{"role": "user", "content": "I ask the visitor"}]
+            catalog = {"simple_requests": [], "social": [{"id": n} for n in cast]}
+            return interpreter.translate(messages, catalog, lambda *args: proposal, {})
+
+        cmd = resolve(["visitor"]).actions[0].command
+        self.assertEqual((cmd.actor, cmd.subject), ("visitor", None))
+        with self.assertRaises(InvalidModelOutput):
+            resolve(["visitor", "witness"])
+        for extra in (dict(subject="missing"), dict(subject=None), dict(disclosures=["name"]),
+                      dict(response="strike", tool="baton"), dict(attitude="hostile"),
+                      dict(response="permit"), dict(decision="accepted")):
+            with self.subTest(extra=extra), self.assertRaises(InvalidModelOutput):
+                resolve(["visitor"], **extra)
+
+    def test_only_model_summary_metadata_is_discarded(self):
+        raw = dict(narration="It nods.", summary="A nod.", timing="now", next_move="player",
+                   active_agreements=[{"give": "key"}], appearance_changes=[], participants=["visitor"])
+        with self.assertRaises(ValueError):
+            engine.NarratedTurn.model_validate(raw)
+        def parse(**changes):
+            return parse_response("narrate", json.dumps({**raw, **changes}), engine.NarratedTurn)
+        self.assertEqual(parse(), engine.NarratedTurn(narration="It nods.", summary="A nod."))
+        for change in (dict(summary=""), dict(narration=""), dict(state={"health": 1}),
+                       dict(inventory=["key"]), dict(health=1), dict(unexpected="other")):
+            with self.subTest(change=change), self.assertRaises(InvalidModelOutput):
+                parse(**change)
+
     def test_review_alias_preserves_strict_narrator_contract(self):
         def parse(**fields):
             data = {"narration": "A nod.", "summary": "They spoke.", **fields}

@@ -14,13 +14,19 @@ At the model boundary, [OptionalEntries](../model_input.py) treats JSON `null` a
 
 [Transport](../provider.py) handles timeouts, response envelopes and rate limits. [Model input](../model_input.py) validates the complete content against each stage schema. The offline [benchmark](../benchmark.py) uses synthetic replies and a temporary database.
 
-## Prompt efficiency in 0.7.1
+## Prompt reliability in 0.7.2
 
-The interpreter still receives the same local history and the full set of available actions. Its guide describes optional fields by omission and gives string length limits in a compact form. When an object's material, condition or properties already appear in the visible facts, the interpreter can look them up by ID. The engine retains the full records for validation.
+The shorter prompts in 0.7.1 sometimes led to an extra interpretation and a failed narration on a simple greeting. The interpreter again receives explicit types, bounds, allowed commands and detailed action guidance. When material, condition or properties already appear in the visible facts, the interpreter can look them up by ID. The engine retains the full records for validation.
 
-The narrator gets instructions for the actions that actually resolved. A remembered throw in the player's text cannot trigger throw guidance. Even an empty scene can acquire new temporary details. The guide for editing old details appears only when entries exist.
+In a social command, the actor is the responding NPC. If the model puts the player in that role and identifies the only local NPC as the subject of a simple exchange, the interpreter can correct the roles before catalog validation. This correction excludes requests, decisions, disclosures, tools and attitude changes. Asking someone whether they are hungry neither gives them food nor introduces them by name.
 
-The benchmark submits the same first-turn observation in both starts. These are local token counts for the message text using the o200k_base vocabulary. Provider framing, generated responses, failures and later turns are outside this measurement.
+The narrator gets guidance for the actions that actually resolved. A remembered throw in the player's text cannot trigger throw guidance. Even an empty scene can acquire new temporary details. The guide for editing old details appears only when entries exist.
+
+The narrator must return a nonempty narration and summary. If it also echoes the summary checklist as separate fields (`timing`, `participants`, `active_agreements`, `appearance_changes`, `next_move`), the parser discards those fields. They cannot create memories or change game state. Unexpected fields still fail validation.
+
+## Measuring the tradeoff
+
+The fuller guides cost more input per call. Measure total reported tokens per saved live turn, including retries and failed attempts. The table below records the earlier compression experiment only. It compares the same first-turn observation using the o200k_base vocabulary. It excludes provider framing, generated responses, failures and later turns.
 
 | Opening | Stage | Checkpoint 189f929 | 0.7.1 |
 | --- | --- | ---: | ---: |
@@ -38,6 +44,8 @@ Run `python benchmark.py` for characters. With the optional `tiktoken` package i
 For HTTP 429 inspect the failed stage and provider response. A short token limit and a daily limit have different retry windows. Use the actual response for that attempt. A valid API key can still encounter throttling.
 
 If narration failed after a successful interpretation, resubmit the unchanged action on the same save. A matching [retry](persistence.md) can skip the interpreter call. The process backlog shows “Reuse interpretation” when that happens.
+
+For a pending proposal, **Confirm** uses the commands you reviewed. **Edit move** starts a fresh submission even if you keep the wording. Use it to get a new interpretation of an old proposal.
 
 ## What to watch when extending it
 

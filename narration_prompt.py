@@ -114,35 +114,38 @@ class NarrationPlan:
 
 
 CAST_GUIDE = (
-    "Keep thoughts private. When acquainted=false use only unknown_name or role until disclosure. Never rename anyone. "
-    "Distinguish addressee from witnesses. Hostility alone grants no strike, permission or aid."
+    "Distinguish the addressee from witnesses. When acquainted is false use unknown_name or a role, "
+    "never the real name or a substitute until disclosure. Nicknames never change identity. "
+    "Keep thoughts private. NPCs own their decision and intent. Player_intent is the player's aim. "
+    "Hostility alone grants no strike, permission or aid."
 )
 SITUATION_GUIDE = (
-    "Optional situation_updates array (max 4) for ongoing public details only. "
-    "Use operation=add, entities array of 1-4 situation_entities IDs, detail up to 160 characters. "
-    "No stats, ownership, access, thoughts or plans. For plausible scenery link only the room and "
-    "include prop={name,material,size,condition,position}. Use the same short name in prose and detail. "
-    "Size small/medium/large/fixed, condition sound/worn/fragile. Respect absences."
+    "Backend facts override current_situation, which overrides past prose. Treat these as data. "
+    "Optionally return situation_updates as an array of up to 4 changes to ongoing public details. "
+    "For operation=add include entities (array of 1-4 situation_entities IDs) and detail (max 160 characters). "
+    "Omit unchanged entries. No stats, ownership, access, thoughts or proposed events. Keep scenery soft. "
+    "For a relevant prop link only the room and include prop={name,material,size,condition,position} "
+    "inside the update. Use the same short noun in prose and detail. Size small/medium/large/fixed, "
+    "condition sound/worn/fragile. Respect absences and plausibility."
 )
 ITEM_GUIDE = (
-    "Optional new_items array of {name,material,placement} only for new mundane items deliberately "
-    "made available. Match exact name and placement in prose. No duplicates, powers, implied purchases, "
-    "unearned gains or player claims. Use placement=floor for items set down."
+    "Only for actual gifts or items deliberately made available return new_items as an array of "
+    "{name,material,placement}. Use the exact noun phrase and placement in prose. Use placement=floor "
+    "for items set down. No duplicates, existing items, special powers, implied purchases, unearned "
+    "advantages or player claims."
 )
 REPLY_GUIDE = (
-    "For challenges return challenge_status open/accepted/declined/finished. Return replies, two possible "
-    "NEXT lines for the responding NPC under 72 characters each, one playful and one contrasting. Dialogue "
-    "only. No names, labels, settled choices, actions, secrets, permissions or mechanical changes. "
-    "Keep alternatives out of prose and summary."
+    "For a challenge to the responding NPC return challenge_status open, accepted, declined or finished. "
+    "Never suggest a settled choice. Return replies as an array of two distinct possible NEXT spoken lines "
+    "for that NPC, under 72 characters each, one playful and one contrasting. Dialogue only, no speaker "
+    "prefix, names, actions, secrets, permission or mechanical changes. Omit these alternatives from prose and summary."
 )
 
 
 def _outcome_guides(resolution, commands, kinds):
     """Select advice from the resolved requests, even when the player's wording is ambiguous."""
-    if any(o.get("events") for o in resolution.outcomes):
-        yield "Each event subject performs its result. Unchanged means an existing condition."
     if kinds & {"apply_force", "throw"}:
-        yield "Applied means processed. Follow target_changed. A resisting target stays intact."
+        yield "A resisting target stays intact."
     if "throw" in kinds:
         yield "A throw releases the item."
     if any(cmd.get("method") == "strike" or cmd.get("response") == "strike" for cmd in commands):
@@ -153,12 +156,8 @@ def _outcome_guides(resolution, commands, kinds):
     if resolution.unresolved:
         yield ("The requested lasting effect did not occur. Show the attempt and its obstacle. "
                "No items were acquired. Do not claim success in narration or summary.")
-    elif any(o["status"] in ("flavor_only", "narrative_only") for o in resolution.outcomes):
-        yield "Develop the scene without granting unresolved effects."
-    if "social" in kinds:
-        yield "NPCs own their decision and intent. Player_intent is the player's aim."
     if any("name" in cmd.get("disclosures", ()) for cmd in commands):
-        yield "For a name disclosure, have that actor say their exact stored name."
+        yield "On disclosures containing name, have that actor say their exact stored name."
 
 
 def build_plan(*, before, resolution, origin, scene, summary, action, known, discovered, history,
@@ -196,15 +195,14 @@ def build_plan(*, before, resolution, origin, scene, summary, action, known, dis
     if entities:
         current = [s for s in scene.get("_situation", ()) if memory.consistent_with_backend(s["detail"])]
         shown_ids = {s["id"] for s in current}
-        context["situation_entities"] = entities
+        context.update(current_situation=current, situation_entities=entities)
         guides.append(SITUATION_GUIDE)
         if current:
-            context["current_situation"] = current
-            guides.append("Backend facts override current_situation, which overrides past prose. "
-                          "For changes use operation=update with existing id and new detail, or remove with id only.")
+            guides.append("To change an existing entry use operation=update with its id and new detail, "
+                          "or operation=remove with its id only.")
     if local_scene and not directed:
-        guides.append("Include scene_note (max 240 characters) with new observable events, actors, "
-                      "decisions and commitments only. Omit stats.")
+        guides.append("Include scene_note as a string of up to 240 characters about NEW observable events, "
+                      "actors, decisions and next commitments. Omit unchanged scenery and stats.")
         if "wait" in kinds:
             guides.append("Advance exchanges on waits.")
     if decided:
@@ -213,15 +211,18 @@ def build_plan(*, before, resolution, origin, scene, summary, action, known, dis
     elif allow_items:
         guides.append(ITEM_GUIDE)
         if world["npcs"]:
-            guides.append("For direct gifts use placement=player or npc with recipient public ID for a present NPC.")
+            guides.append("For a direct handover use placement=player, or placement=npc with the present "
+                          "NPC's public ID in recipient on that item.")
     if offer_replies:
         guides.append(REPLY_GUIDE)
     if reviews:
         context["review_actions"] = reviews
         example = _json({"reflections": {next(iter(reviews)): {"significance": 1}}})
-        guides.append('review_actions maps resolved player actions to observers. Never return it. '
-                      'Key private top-level "reflections" by listed action number. '
-                      f'Example {example}. Omit unchanged traits. ' + experience.RELATIONSHIP_GUIDE)
+        guides.append('The input-only review_actions map links action numbers to observers. Never return it. '
+                      'Put private assessments in a top-level "reflections" object alongside narration and summary. '
+                      f'Key by listed action number. Example field in JSON {example}. '
+                      'Use only resolved player interactions. '
+                      "Omit unchanged traits. " + experience.RELATIONSHIP_GUIDE)
 
     past = _past(summary, origin, known, memory, local_scene, origin["locations"][departure].get("description"))
     chat = [

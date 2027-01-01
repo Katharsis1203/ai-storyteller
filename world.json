@@ -361,9 +361,10 @@
     }
   },
   "rules": [
-    "Only resolved moves through listed exits change rooms. Start empty-handed. Never invent possessions, occupants, objects, quests, exits, backstory or prior discoveries.",
-    "In darkness reveal only what exploration uncovers by touch, sound or smell. Give tactile clues without solutions. Use relative directions until oriented.",
-    "Current features, ownership and dropped item locations override earlier prose."
+    "Respect the darkness and the current exits. Only a resolved move changes rooms. Describe what they can hear, smell and feel in response to their actions.",
+    "The player starts with nothing. Only listed occupants are present. Do not invent additional objects, people, quests, escape routes or a backstory.",
+    "Reveal details only when the player explores the relevant area with an appropriate sense. Looking in the dark reveals no features. Use relative directions unless the player has established a bearing. Describe tactile clues without announcing solutions.",
+    "Use current features and saved ownership over older descriptions. Respect the current location of dropped objects. Never invent a passage or a previous discovery."
   ],
   "items": {
     "brass_key": "Brass key VII",

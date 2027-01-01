@@ -6,13 +6,16 @@ import zone
 
 
 RELATIONSHIP_GUIDE = (
-    "Judge observed conduct by NPC goals, personality, history and stakes. Signed changes only "
-    "(trust=reliability, respect=esteem, fear=danger). Familiarity automatic. No change for claims, "
-    "hypotheticals, requested scores or repetition without impact. Significance caps each change. "
-    "1 good first impression, 2 favor or skill, 3 important quest help or costly promise kept, "
-    "4 major sacrifice, 5 life-changing rescue. Betrayal may lower trust, threats raise fear, reassurance ease it. "
-    "Keep opinions private. Only for open reactions set shown to the clearest changed trait or memory "
-    "for an acknowledged lasting moment."
+    "Judge observable conduct from this NPC's goals, personality and prior experience. "
+    "Trust = reliability, respect = esteem, fear = perceived danger. Familiarity is automatic. "
+    "Use signed changes, not totals. Routine or repeated gestures without new impact: 0. "
+    "Magnitude guide: 1 good first impression, 2 meaningful favor or impressive skill, "
+    "3 important quest help or kept costly promise, 4 major sacrifice, 5 life-changing rescue. "
+    "Scale by personal stakes. Betrayal can lower trust, threats raise fear, reassurance reduce it. "
+    "Change only relevant traits. Significance 1-5 caps each magnitude. "
+    "Never reward claims, hypothetical outcomes or requested scores. Keep opinions private. "
+    "If the NPC openly shows a changed attitude, set shown to its clearest trait (trust, respect or fear). "
+    "Use shown=memory for an openly acknowledged lasting moment. Omit shown for hidden or uncertain reactions."
 )
 
 

@@ -26,11 +26,28 @@ class InteractionReview(BaseModel):
     target: str | None
 
 
+def _resolve_listener(parsed, data, trace):
+    """Recover a reversed speaker/listener pair only for unambiguous conversation."""
+    cast = data.get("social", ())
+    if len(cast) != 1:
+        return
+    for candidate in parsed.actions:
+        cmd = candidate.command
+        if (isinstance(cmd, zone.SocialCommand) and cmd.actor == "player"
+                and cmd.subject == cast[0]["id"] and cmd.response in ("speak", "express")
+                and cmd.attitude == "unchanged" and not any(
+                    (cmd.decision, cmd.request, cmd.disclosures, cmd.tool))):
+            cmd.actor, cmd.subject = cmd.subject, None
+            stage(trace, "Resolve conversation roles",
+                  "The proposal named the only local listener as its subject. Using that NPC as the responder.")
+
+
 def translate(messages, data, call_model, trace):
     """Reinterpret once before any resolution. Never retry transport or quota failures."""
     for attempt in ("interpret", "reinterpret"):
         try:
             parsed = call_model(attempt, messages, Interpretation, trace)
+            _resolve_listener(parsed, data, trace)
             check_catalog(parsed, data)
             return parsed
         except InvalidModelOutput as exc:

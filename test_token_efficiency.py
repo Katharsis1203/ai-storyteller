@@ -137,10 +137,20 @@ class RetryTests(unittest.TestCase):
         self.assertIsNone(result["reported_tokens"])
         self.assertIsNone(result["by_stage"]["interpret"]["input_tokens"])
 
-    def test_complete_prompt_sizes_keep_both_stages(self):
-        # Same first-turn observation and mocked provider responses as checkpoint 189f929.
-        for start, baseline in (("normal", (8245, 4751)), ("devoted", (13081, 5737))):
+    def test_complete_prompt_benchmark_measures_each_stage_without_repeating_input(self):
+        for start in ("normal", "devoted"):
             with self.subTest(start=start), patch.dict(os.environ, STORYTELLER_MODE="demo"):
-                actual = benchmark.prompt_sizes(self.client, start)
-                for current, original in zip(actual, baseline, strict=True):
-                    self.assertLess(current, 0.9 * original)
+                messages = []
+
+                def measure(text):
+                    messages.append(text)
+                    return len(text)
+
+                sizes = benchmark.prompt_sizes(self.client, start, measure)
+                action = "I survey my surroundings very carefully."
+                split = messages.index(action) + 1
+                for batch, count in zip((messages[:split], messages[split:]), sizes, strict=True):
+                    self.assertEqual(count, sum(map(len, batch)))
+                    self.assertEqual("".join(batch).count(action), 1)
+                self.assertIn("response_guide", messages[1])
+                self.assertIn("action_outcomes", "".join(messages[split:]))

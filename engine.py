@@ -20,6 +20,11 @@ from rules import (GameState, RULES_VERSION, CATALOG, INJURIES, RECOVERY,
                    describe_changes, resolve_action, upgrade_state)
 
 
+# A narrator may echo the summary checklist as separate metadata. These fields
+# have no mechanical meaning and must never be copied into memory or game state.
+SUMMARY_METADATA = frozenset({"timing", "participants", "active_agreements", "appearance_changes", "next_move"})
+
+
 class NarratedTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     narration: str = Field(min_length=1, max_length=8000)
@@ -49,11 +54,12 @@ class NarratedTurn(BaseModel):
         """Recover misplaced narrative fields before their normal validators run."""
         if not isinstance(value, dict):
             return value
-        if (info.context or {}).get("model_response") and "review_actions" in value:
-            # Some narrators reuse the input map's name. Never merge two assessments.
-            value = value.copy()
-            misplaced = value.pop("review_actions")
-            value.setdefault("reflections", misplaced)
+        if (info.context or {}).get("model_response"):
+            value = {k: v for k, v in value.items() if k not in SUMMARY_METADATA}
+            if "review_actions" in value:
+                # Some narrators reuse the input map's name. Never merge two assessments.
+                misplaced = value.pop("review_actions")
+                value.setdefault("reflections", misplaced)
         if not isinstance(value.get("summary"), dict):
             return value
         nested = value["summary"]

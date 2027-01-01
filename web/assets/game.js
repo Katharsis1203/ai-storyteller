@@ -322,6 +322,8 @@ el('confirm-pending').onclick = () => pendingDecision('confirm');
 el('cancel-pending').onclick = () => pendingDecision('cancel');
 el('revise-pending').onclick = () => {
   if (pending || !game?.pending_action) return;
+  // Editing asks for a new interpretation, even if the wording stays the same.
+  submission = null;
   el('action').value = game.pending_action.source_input;
   el('status').textContent = 'Edit your action and submit it again.';
   el('action').focus();

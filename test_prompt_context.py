@@ -129,6 +129,9 @@ class NarrationPromptTests(unittest.TestCase):
         exchange = dict(type="social", response="speak", actor="local")
         guide = self.plan(exchange, actor=True).messages[0]["content"]
         self.assertIn("narration and summary must be nonempty strings", guide)
+        self.assertIn("single plain summary string", guide)
+        self.assertIn("Never make those details separate JSON fields", guide)
+        self.assertIn("No extra keys", guide)
         self.assertIn("unknown_name", guide)
         self.assertNotIn("say their exact stored name", guide)
         intro = self.plan(dict(exchange, disclosures=["name"]), actor=True)

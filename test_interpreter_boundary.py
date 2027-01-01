@@ -29,12 +29,11 @@ class InterpreterBoundaryTests(unittest.TestCase):
         data = interpreter.catalog(visible_world(scene, set()), state)
         return interpreter.interpretation_messages("I look up", {}, data, state, [])
 
-    def test_prompt_sizes_and_capabilities(self):
-        # Character baselines before prompt compaction, excluding history and memory.
-        for room, baseline in (("cell", 7871), ("watchroom", 11531), ("inn", 7803)):
+    def test_prompt_guide_and_allowed_commands_match_room_capabilities(self):
+        for room in ("cell", "watchroom", "inn"):
             with self.subTest(room=room):
                 messages = self.probe(room)
-                self.assertLess(sum(len(m["content"]) for m in messages), 0.9 * baseline)
+                instructions = messages[0]["content"]
                 payload = json.loads(messages[1]["content"].split("\n", 1)[1])
                 guide = payload["response_guide"]
                 catalog = payload["catalog"]
@@ -44,16 +43,29 @@ class InterpreterBoundaryTests(unittest.TestCase):
                              for t in guide[name]["type"].split("|")}
                 self.assertEqual(available, set(catalog["simple_requests"]) | set(interpreter.command_types(catalog)))
                 self.assertTrue({"pickup", "extract", "apply_force", "throw"} <= available)
+                self.assertIn("null", commands)
+                self.assertEqual(guide["Candidate"]["evidence"], "string 1-2000")
+                self.assertEqual(instructions.count("Allowed command.type values:"), 1)
+                listed = instructions.split("Allowed command.type values: ", 1)[1].rstrip(".").split(", ")
+                self.assertCountEqual(listed, available)
+                self.assertIn('"classification":"explicit"', instructions)
+                self.assertIn("A command type is never a classification", instructions)
                 if room == "cell":
                     self.assertNotIn("social", available)
-                    self.assertNotIn("reflection", messages[0]["content"])
+                    self.assertNotIn("reflection", instructions)
+                    self.assertNotIn("responding NPC", instructions)
                 if room == "watchroom":
                     self.assertIn("give", available)  # A prior pickup can supply the item.
                     self.assertNotIn("injury", available)
-                    self.assertNotIn("injury benchmarks", messages[0]["content"])
+                    self.assertNotIn("injury benchmarks", instructions)
+                    self.assertEqual(guide["Reflection"]["significance?"], "integer 1-5")
+                    self.assertIn("responding NPC's ID from catalog.social, never player", instructions)
+                    self.assertIn("explicit social action", instructions)
+                    self.assertIn("without requesting food or a transfer", instructions)
+                    self.assertIn("Never infer an introduction", instructions)
                 if room == "inn":
                     self.assertNotIn("interact", available)
-                    self.assertNotIn("rituals", messages[0]["content"])
+                    self.assertNotIn("rituals", instructions)
 
     def test_projection_omits_only_repeated_facts_and_keeps_targets_and_history(self):
         state = dict(objects={
@@ -73,6 +85,7 @@ class InterpreterBoundaryTests(unittest.TestCase):
         messages = interpreter.interpretation_messages("I take it.", facts, catalog, state, history)
         payload = json.loads(messages[1]["content"].split("\n", 1)[1])
         self.assertEqual(payload["entity_facts"], facts)
+        self.assertEqual(list(payload["entity_facts"]), sorted(facts))
         self.assertEqual(payload["state"]["objects"]["rag"],
                          dict(name="Dark rag", location="cell", source="narration",
                               properties=dict(position="near the door")))
@@ -84,10 +97,9 @@ class InterpreterBoundaryTests(unittest.TestCase):
         self.assertEqual(messages[2:-2], history)
         self.assertEqual((state, catalog, facts, history), before)
 
-    def test_optional_fields_can_be_omitted_without_changing_validation(self):
+    def test_optional_target_documents_null_and_accepts_omission(self):
         guide = interpreter.field_guide(("observe",), ("throw",))
-        self.assertIn("target?", guide["ThrowCommand"])
-        self.assertNotIn("null", guide["ThrowCommand"]["target?"])
+        self.assertEqual(guide["ThrowCommand"]["target?"], "string 1-100|null")
         attempt = dict(type="throw", item="rag")
         first = self.candidate("I toss the rag", attempt)
         second = self.candidate("I toss the rag", dict(attempt, target=None))
